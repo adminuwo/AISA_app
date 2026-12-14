@@ -1,0 +1,60 @@
+# Learn more https://docs.expo.dev/build-reference/eas-ignore/
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+credentials.json
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env
+.env.local
+.env*.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+*.apk
+*.aab
+*.ipa
+build-*
+builds/
+release/
+
+# Include Firebase configuration files in EAS build
+!google-services.json
+!google-services.json*
+!GoogleService-Info.plist
+!GoogleService-Info*.plist
