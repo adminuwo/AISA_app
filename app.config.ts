@@ -206,12 +206,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...baseExpo.ios,
       bundleIdentifier: `${baseBundleId}${envCfg.bundleSuffix}`,
       buildNumber: iosBuildNumber,
-      associatedDomains: [
-        'applinks:aisa24.com',
-        'applinks:www.aisa24.com',
-        'applinks:aimall24.com',
-        'applinks:www.aimall24.com',
-      ],
     },
     android: {
       ...baseExpo.android,
