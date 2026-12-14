@@ -187,9 +187,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (storedToken) {
           setAuthToken(storedToken);
-          if (storedUser) {
-            setUser(storedUser);
-          }
           try {
             const { data } = await apiClient.get<AuthUser | { user?: AuthUser }>(
               '/auth/me'
@@ -208,10 +205,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setUser(normalizedMe);
               void setStoredUser(normalizedMe);
               setIsAuthenticated(true);
+            } else {
+              clearAuthToken();
+              setUser(null);
+              setIsAuthenticated(false);
             }
           } catch {
-            // Token invalid/expired — apiClient 401 handler clears it
+            clearAuthToken();
+            setUser(null);
+            setIsAuthenticated(false);
           }
+        } else {
+          void setStoredUser(null);
+          setUser(null);
+          setIsAuthenticated(false);
         }
 
         try {

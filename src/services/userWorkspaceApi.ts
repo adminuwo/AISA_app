@@ -219,6 +219,38 @@ export async function uploadUserFile(file: {
   };
 }
 
+export interface AiProfileData {
+  userId?: string;
+  fullName?: string;
+  email?: string;
+  roles: string[];
+  customRole: string;
+  interests: string[];
+  customInterests: string;
+  primaryGoals?: string[];
+  aboutUser: string;
+  onboardingCompleted: boolean;
+  onboardingSnoozed?: boolean;
+  chatsSinceOnboardingSkip?: number;
+  profileUpdatedAt?: string | null;
+}
+
+export async function getAiProfile(): Promise<AiProfileData> {
+  const { data } = await apiClient.get<AiProfileData>('/user/ai-profile');
+  return data;
+}
+
+export async function updateAiProfile(
+  payload: Partial<AiProfileData>
+): Promise<{ success?: boolean; userProfile?: AiProfileData; personalizations?: Record<string, unknown> }> {
+  const { data } = await apiClient.put<{
+    success?: boolean;
+    userProfile?: AiProfileData;
+    personalizations?: Record<string, unknown>;
+  }>('/user/ai-profile', payload);
+  return data;
+}
+
 export async function updatePersonalizations(
   settings: Record<string, unknown>
 ): Promise<unknown> {

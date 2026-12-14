@@ -340,39 +340,6 @@ export default function SignupScreen() {
                 </View>
               </View>
 
-              {/* Main Role */}
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>{t('whoAreYou')}</Text>
-                <TouchableOpacity
-                  onPress={() => setRoleModalVisible(true)}
-                  style={styles.inputBox}
-                  activeOpacity={0.85}
-                >
-                  <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
-                    <Ionicons
-                      name="briefcase-outline"
-                      size={16}
-                      color="#D97706"
-                    />
-                  </View>
-                  <Text
-                    style={[
-                      styles.roleText,
-                      !role && styles.rolePlaceholder,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {role
-                      ? t(
-                          ROLE_OPTIONS.find((item) => item.value === role)
-                            ?.labelKey || 'roleOther'
-                        )
-                      : t('selectRolePlaceholder')}
-                  </Text>
-                  <Ionicons name="chevron-down" size={16} color="#94A3B8" />
-                </TouchableOpacity>
-              </View>
-
               {/* Email */}
               <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>{t('emailAddress')}</Text>

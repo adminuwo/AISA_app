@@ -144,6 +144,7 @@ export default function MarketplaceScreen() {
   const { colors } = useTheme();
   const { t } = useLanguage();
   const categoryListRef = useRef<FlatList<MarketplaceCategory> | null>(null);
+  const hasPromptedScrollRef = useRef(false);
   const { scrollProps: categoryScrollProps, slideBarProps: categorySlideBarProps } =
     useHorizontalSlideBar((offsetX) => {
       categoryListRef.current?.scrollToOffset({ offset: offsetX, animated: false });
@@ -298,6 +299,7 @@ export default function MarketplaceScreen() {
   };
 
   const handlePreview = async (agent: NormalizedAgent) => {
+    if (!requireLoginPrompt('view marketplace agent details')) return;
     setSelectedAgentForInfo(agent);
     try {
       const detail = await getAgentDetails(agent.id || agent._id, isAuthenticated);
@@ -348,6 +350,12 @@ export default function MarketplaceScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
+          scrollEnabled={isAuthenticated}
+          onTouchMove={() => {
+            if (!isAuthenticated && !loginPromptAction) {
+              requireLoginPrompt('explore and scroll marketplace agents');
+            }
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -384,7 +392,10 @@ export default function MarketplaceScreen() {
                 <Ionicons name="search-outline" size={18} color={colors.textSubtle} />
                 <TextInput
                   value={searchQuery}
-                  onChangeText={setSearchQuery}
+                  onChangeText={(text) => {
+                    if (!requireLoginPrompt('search marketplace agents')) return;
+                    setSearchQuery(text);
+                  }}
                   placeholder={t('searchAgentsPlaceholder')}
                   placeholderTextColor={colors.textSubtle}
                   style={[styles.searchInput, { color: colors.textDark }]}

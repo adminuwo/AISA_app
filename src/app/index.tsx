@@ -304,13 +304,15 @@ function TypingDotsBubble({ dotColor }: { dotColor: string }) {
   );
 }
 
+let pendingGuestSessionId: string | null = null;
+
 /**
  * Main AI Mall Chat screen wired to live /api/chat sessions, messages,
  * rename/delete controls, and multimodal hooks.
  */
 export default function ChatScreen() {
   const { width } = useWindowDimensions();
-  const { user, isAuthenticated, isBootstrapping } = useAuth();
+  const { user, isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
   const { colors } = useTheme();
   const { language, languageCode, voicePref, t } = useLanguage();
   const params = useLocalSearchParams<{
@@ -554,6 +556,23 @@ export default function ChatScreen() {
 
   useEffect(() => {
     loadSessions();
+    if (isAuthenticated && pendingGuestSessionId) {
+      const sid = pendingGuestSessionId;
+      pendingGuestSessionId = null;
+      setActiveSessionId(sid);
+      getChatSessionMessages(sid)
+        .then((data) => {
+          setMessages(
+            data.messages.map((m, idx) => ({
+              id: m._id || m.id || `m_${idx}_${Date.now()}`,
+              backendId: m._id || m.id,
+              role: m.role === 'user' ? 'user' : 'assistant',
+              text: m.content || m.text || m.message || '',
+            }))
+          );
+        })
+        .catch(() => {});
+    }
   }, [loadSessions, accountKey]);
 
   const stopLiveVoiceCapture = useCallback(() => {
@@ -1157,7 +1176,7 @@ export default function ChatScreen() {
   };
 
   const sendMessage = async (overrideText?: string) => {
-    if (!requireLoginPrompt('chat with AISA™')) return;
+    // Guests are allowed up to 4 free chats (enforced by backend)
     stopTtsPlayback();
     if (isRecordingRef.current) {
       stopLiveVoiceCapture();
@@ -1261,6 +1280,19 @@ export default function ChatScreen() {
         setActiveSessionId(res.sessionId);
         void loadSessions();
       }
+      if (
+        isAuthenticated &&
+        user?.personalizations?.onboardingCompleted !== true &&
+        user?.personalizations?.onboardingSnoozed
+      ) {
+        const nextCount = Number(user.personalizations.chatsSinceOnboardingSkip || 0) + 1;
+        updateLocalUser({
+          personalizations: {
+            ...user.personalizations,
+            chatsSinceOnboardingSkip: nextCount,
+          },
+        });
+      }
       setMessages((prev) => [
         ...prev.map((m) =>
           m.id === userMsg.id && res.userMessageId
@@ -1278,6 +1310,24 @@ export default function ChatScreen() {
       if (activeAccountKeyRef.current !== reqAccountKey) return;
       const errText =
         err instanceof Error ? err.message : 'Unable to reach AI service.';
+      if (!isAuthenticated && /GUEST_CHAT_LIMIT_REACHED|4 free|log in/i.test(errText)) {
+        if (activeSessionId) pendingGuestSessionId = activeSessionId;
+        requireLoginPrompt('continue chatting with AISA™');
+        return;
+      }
+      if (/FREE_CHAT_LIMIT_REACHED|FREE_MEDIA_LIMIT_REACHED|upgrade your plan/i.test(errText)) {
+        Alert.alert(
+          'Free Limit Reached',
+          errText.includes('MEDIA')
+            ? 'You have reached your 4 free media upload limit. Please upgrade your plan to continue.'
+            : 'You have reached your 15 free chat limit. Please upgrade your plan to continue.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Upgrade Plan', onPress: () => router.push('/plans') },
+          ]
+        );
+        return;
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -1744,7 +1794,7 @@ export default function ChatScreen() {
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 28}
         >
           {messages.length === 0 ? (
             <ScrollView

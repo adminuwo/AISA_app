@@ -23,6 +23,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { setAudioModeAsync } from 'expo-audio';
 import { router } from 'expo-router';
 import { AisaLogo } from '../components/AisaLogo';
+import { AiProfileSettingsCard } from '../components/AiProfileSettingsCard';
 import { AppTextInput as TextInput } from '../components/AppTextInput';
 import { ensureDeviceFolderPermission } from '../components/DeviceFolderPermissionModal';
 import { LegalPoliciesModal } from '../components/LegalPoliciesModal';
@@ -94,7 +95,12 @@ function getDeviceIconName(
  * Profile & Account Security screen styled in AI Mall's Light & Dark theme system.
  */
 export default function ProfileScreen() {
-  const { user, isAuthenticated, updateLocalUser, logout } = useAuth();
+  const { user, isAuthenticated, isBootstrapping, updateLocalUser, logout } = useAuth();
+  useEffect(() => {
+    if (!isBootstrapping && !isAuthenticated) {
+      router.replace('/login');
+    }
+  }, [isAuthenticated, isBootstrapping]);
   const { themeName, colors, setThemeName } = useTheme();
   const {
     country,
@@ -963,6 +969,10 @@ export default function ProfileScreen() {
                 thumbColor={saveHistory ? colors.primary : '#F8FAFC'}
               />
             </View>
+
+            <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
+
+            <AiProfileSettingsCard />
 
             <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
 

@@ -9,6 +9,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import { AisaLogo } from '../components/AisaLogo';
 import { CustomDrawerContent } from '../components/CustomDrawerContent';
 import { CookieConsentModal } from '../components/CookieConsentModal';
+import { OnboardingModal } from '../components/OnboardingModal';
 import { DeviceFolderPermissionHost } from '../components/DeviceFolderPermissionModal';
 import { FloatingNotificationHost } from '../components/FloatingNotificationHost';
 import { ThemedAlertHost } from '../components/ThemedAlertModal';
@@ -116,6 +117,7 @@ function RootNavigator() {
       <ThemedAlertHost />
       <DeviceFolderPermissionHost />
       <CookieConsentModal />
+      <OnboardingModal />
       <Drawer
         drawerContent={(props) => <CustomDrawerContent {...props} />}
         screenOptions={{
@@ -198,6 +200,15 @@ function RootNavigator() {
           options={{
             drawerLabel: 'Create Account',
             title: 'Create Account',
+            swipeEnabled: false,
+          }}
+        />
+        <Drawer.Screen
+          name="ai-profile"
+          options={{
+            drawerLabel: 'AI Personal Context',
+            title: 'AI Personal Context',
+            drawerItemStyle: { display: 'none' },
             swipeEnabled: false,
           }}
         />
