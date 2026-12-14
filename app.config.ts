@@ -26,21 +26,21 @@ const ENV_SETTINGS: Record<
     nameSuffix: ' (Dev)',
     bundleSuffix: '',
     defaultApiUrl:
-      'https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api',
+      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
     enableDebugLogs: true,
   },
   preview: {
     nameSuffix: ' (Preview)',
     bundleSuffix: '',
     defaultApiUrl:
-      'https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api',
+      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
     enableDebugLogs: true,
   },
   production: {
     nameSuffix: '',
     bundleSuffix: '',
     defaultApiUrl:
-      'https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api',
+      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
     enableDebugLogs: false,
   },
 };
@@ -260,6 +260,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             {
               scheme: 'https',
               host: 'aimall24.com',
+              pathPrefix: '/chat/shared',
+            },
+            {
+              scheme: 'https',
+              host: 'aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io',
+              pathPrefix: '/api/chat/shared',
+            },
+            {
+              scheme: 'https',
+              host: 'aisa24.prouddune-b42384ed.centralindia.azurecontainerapps.io',
               pathPrefix: '/chat/shared',
             },
             {

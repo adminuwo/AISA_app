@@ -24,6 +24,7 @@ import { setAudioModeAsync } from 'expo-audio';
 import { router } from 'expo-router';
 import { AisaLogo } from '../components/AisaLogo';
 import { AiProfileSettingsCard } from '../components/AiProfileSettingsCard';
+import { SavedMemoriesSettingsCard } from '../components/SavedMemoriesSettingsCard';
 import { AppTextInput as TextInput } from '../components/AppTextInput';
 import { ensureDeviceFolderPermission } from '../components/DeviceFolderPermissionModal';
 import { LegalPoliciesModal } from '../components/LegalPoliciesModal';
@@ -969,6 +970,10 @@ export default function ProfileScreen() {
                 thumbColor={saveHistory ? colors.primary : '#F8FAFC'}
               />
             </View>
+
+            <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
+
+            <SavedMemoriesSettingsCard />
 
             <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
 

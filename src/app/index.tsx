@@ -1229,7 +1229,9 @@ export default function ChatScreen() {
 
     const baseMessages = editIdx >= 0 ? messages.slice(0, editIdx) : messages;
 
-    const history = baseMessages.map((m) => ({ role: m.role, content: m.text }));
+    const history = baseMessages
+      .slice(-24)
+      .map((m) => ({ role: m.role, content: m.text }));
     setMessages([...baseMessages, userMsg]);
     if (!overrideText) {
       setInputText('');
