@@ -1,0 +1,98 @@
+name: Build Android App (EAS Local)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'EAS Build Profile (production = Play Store .aab, production:apk = release .apk, preview = test .apk, development = dev client .apk)'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - production:apk
+          - preview
+          - development
+      submit_to_play_store:
+        description: 'Auto-submit built .aab to Google Play internal track (only applies to production profile)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build:
+    name: Build Android (${{ github.event.inputs.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check EXPO_TOKEN Secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN secret. Add EXPO_TOKEN in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup EAS CLI
+        run: npm install -g eas-cli@latest
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run EAS Build Locally on Ubuntu (Zero EAS Cloud Quota)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          PROFILE="${{ github.event.inputs.profile }}"
+          SAFE_PROFILE="${PROFILE//:/-}"
+          if [ "$PROFILE" = "production" ]; then
+            OUT_FILE="./AISA-android-${SAFE_PROFILE}.aab"
+          else
+            OUT_FILE="./AISA-android-${SAFE_PROFILE}.apk"
+          fi
+          echo "OUT_FILE=$OUT_FILE" >> "$GITHUB_ENV"
+          echo "SAFE_PROFILE=$SAFE_PROFILE" >> "$GITHUB_ENV"
+
+          eas build \
+            --platform android \
+            --local \
+            --non-interactive \
+            --profile "$PROFILE" \
+            --output "$OUT_FILE"
+
+      - name: Upload Signed Android Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AISA-android-${{ env.SAFE_PROFILE }}
+          if-no-files-found: error
+          path: |
+            AISA-android-*.aab
+            AISA-android-*.apk
+          retention-days: 7
+
+      - name: Submit to Google Play Internal Track (Optional, Production Only)
+        if: github.event.inputs.profile == 'production' && github.event.inputs.submit_to_play_store == true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas submit \
+            --platform android \
+            --profile production \
+            --path "$OUT_FILE" \
+            --non-interactive
