@@ -1,19 +1,59 @@
 {
   "expo": {
     "name": "AISA™",
-    "slug": "ai-mall",
-    "scheme": "aimall",
-    "version": "1.0.14",
+    "slug": "AISA",
+    "owner": "uwo",
+    "scheme": "com.uwo.aisa",
+    "version": "1.0.15",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.aimall.app"
+      "bundleIdentifier": "com.uwo.aisa",
+      "buildNumber": "62",
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "NSCameraUsageDescription": "AISA needs access to your camera to take profile photos and capture images of documents or receipts for AI analysis in your chats.",
+        "NSMicrophoneUsageDescription": "AISA needs access to your microphone to record voice commands and dictate questions to the AI assistant.",
+        "NSSpeechRecognitionUsageDescription": "AISA needs access to speech recognition to transcribe your spoken voice commands into text for AI chat queries.",
+        "NSPhotoLibraryUsageDescription": "AISA needs access to your photo library to select and upload profile pictures or images of documents for AI analysis.",
+        "NSPhotoLibraryAddUsageDescription": "AISA needs access to your photo library to save AI-generated images directly to your Photos app.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.uwo.aisa",
+              "aimall",
+              "com.googleusercontent.apps.743928421487-4utskc77u0k0sv6bjphfnp163ngboubh"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "package": "com.uwo.aisa",
-      "versionCode": 147,
+      "versionCode": 148,
+      "googleServicesFile": "./google-services.json",
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "VIBRATE",
+        "RECORD_AUDIO",
+        "android.permission.RECORD_AUDIO",
+        "CAMERA",
+        "android.permission.CAMERA",
+        "POST_NOTIFICATIONS",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#EEF2FF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -24,6 +64,19 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "runtimeVersion": "1.0.15",
+    "updates": {
+      "url": "https://u.expo.dev/b62b6ed6-ad07-47a2-8b0f-2de98b313bb1",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "extra": {
+      "appStoreId": "6779135418",
+      "eas": {
+        "projectId": "b62b6ed6-ad07-47a2-8b0f-2de98b313bb1"
+      }
     },
     "plugins": [
       "expo-router"

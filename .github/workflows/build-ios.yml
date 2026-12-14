@@ -1,0 +1,82 @@
+name: Build iOS App (EAS Local)
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'EAS Build Profile (preview = standalone iPhone install, production = App Store / TestFlight, development = dev client)'
+        required: true
+        default: 'preview'
+        type: choice
+        options:
+          - preview
+          - production
+          - development
+      submit_to_testflight:
+        description: 'Auto-submit built .ipa to TestFlight (only applies to production profile)'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  build:
+    name: Build iOS (${{ github.event.inputs.profile }})
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check EXPO_TOKEN Secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN secret. Add EXPO_TOKEN (from expo.dev -> Account Settings -> Access Tokens for uwo) in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup EAS CLI
+        run: npm install -g eas-cli@latest
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run EAS Build Locally on macOS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas build \
+            --platform ios \
+            --local \
+            --non-interactive \
+            --profile "${{ github.event.inputs.profile }}" \
+            --output "./AISA-ios-${{ github.event.inputs.profile }}.ipa"
+
+      - name: Upload Signed iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AISA-ios-${{ github.event.inputs.profile }}
+          if-no-files-found: error
+          path: |
+            AISA-ios-*.ipa
+            *.ipa
+            build-*.ipa
+          retention-days: 7
+
+      - name: Submit to TestFlight (Optional, Production Only)
+        if: github.event.inputs.profile == 'production' && github.event.inputs.submit_to_testflight == true
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          eas submit \
+            --platform ios \
+            --profile production \
+            --path "./AISA-ios-production.ipa" \
+            --non-interactive

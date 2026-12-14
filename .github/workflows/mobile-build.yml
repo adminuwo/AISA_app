@@ -34,6 +34,7 @@ jobs:
     outputs:
       app_version: ${{ steps.meta.outputs.app_version }}
       build_number: ${{ steps.meta.outputs.build_number }}
+      ios_build_number: ${{ steps.meta.outputs.ios_build_number }}
       env_key: ${{ steps.meta.outputs.env_key }}
       env_upper: ${{ steps.meta.outputs.env_upper }}
       run_android: ${{ steps.meta.outputs.run_android }}
@@ -46,7 +47,8 @@ jobs:
         id: meta
         run: |
           APP_VERSION=$(node -p "require('./app.json').expo.version")
-          BUILD_NUMBER=$(node -p "require('./app.json').expo.android?.versionCode || 147")
+          BUILD_NUMBER=$(node -p "require('./app.json').expo.android?.versionCode || 148")
+          IOS_BUILD_NUMBER=$(node -p "require('./app.json').expo.ios?.buildNumber || '62'")
 
           RAW_ENV="${{ github.event.inputs.environment }}"
           case "$RAW_ENV" in
@@ -80,6 +82,7 @@ jobs:
 
           echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "ios_build_number=$IOS_BUILD_NUMBER" >> "$GITHUB_OUTPUT"
           echo "env_key=$ENV_KEY" >> "$GITHUB_OUTPUT"
           echo "env_upper=$ENV_UPPER" >> "$GITHUB_OUTPUT"
           echo "run_android=$RUN_ANDROID" >> "$GITHUB_OUTPUT"
@@ -96,6 +99,8 @@ jobs:
     env:
       APP_ENV: ${{ needs.prepare.outputs.env_key }}
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      ENABLE_ANDROID_FLAVORS: 'true'
+      IOS_BUILD_NUMBER: ${{ needs.prepare.outputs.ios_build_number }}
       DEV_API_BASE_URL: ${{ secrets.DEV_API_BASE_URL }}
       PREVIEW_API_BASE_URL: ${{ secrets.PREVIEW_API_BASE_URL }}
       PROD_API_BASE_URL: ${{ secrets.PROD_API_BASE_URL }}
@@ -130,7 +135,7 @@ jobs:
           case "${{ needs.prepare.outputs.env_key }}" in
             development)
               API_URL="${DEV_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
-              DEFAULT_ANDROID_CLIENT_ID="743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com"
+              DEFAULT_ANDROID_CLIENT_ID="743928421487-drob9n4untcogtn5v1ukp6lk3k5rid29.apps.googleusercontent.com"
               ;;
             preview)
               API_URL="${PREVIEW_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
@@ -138,12 +143,13 @@ jobs:
               ;;
             production)
               API_URL="${PROD_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
-              DEFAULT_ANDROID_CLIENT_ID="743928421487-drob9n4untcogtn5v1ukp6lk3k5rid29.apps.googleusercontent.com"
+              DEFAULT_ANDROID_CLIENT_ID="743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com"
               ;;
           esac
           echo "API_BASE_URL=$API_URL" >> "$GITHUB_ENV"
-          echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_CLIENT_ID:-743928421487-11ekdipsot3ai7elrfq6j90t2qiiu37f.apps.googleusercontent.com}" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_CLIENT_ID:-743928421487-4k3rngu52s9ts2mpr032ladvu72v6ll7.apps.googleusercontent.com}" >> "$GITHUB_ENV"
           echo "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-$DEFAULT_ANDROID_CLIENT_ID}" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:-743928421487-4utskc77u0k0sv6bjphfnp163ngboubh.apps.googleusercontent.com}" >> "$GITHUB_ENV"
 
       - name: Generate Android native project (Expo Prebuild)
         run: npx expo prebuild --platform android --clean --no-install
@@ -199,7 +205,7 @@ jobs:
       - name: Upload Android Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AI-MALL-ANDROID-${{ needs.prepare.outputs.env_upper }}
+          name: AISA-ANDROID-${{ needs.prepare.outputs.env_upper }}
           if-no-files-found: error
           path: |
             android/app/build/outputs/apk/development/debug/*.apk
@@ -216,6 +222,8 @@ jobs:
     env:
       APP_ENV: ${{ needs.prepare.outputs.env_key }}
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      ENABLE_ANDROID_FLAVORS: 'true'
+      IOS_BUILD_NUMBER: ${{ needs.prepare.outputs.ios_build_number }}
       DEV_API_BASE_URL: ${{ secrets.DEV_API_BASE_URL }}
       PREVIEW_API_BASE_URL: ${{ secrets.PREVIEW_API_BASE_URL }}
       PROD_API_BASE_URL: ${{ secrets.PROD_API_BASE_URL }}
@@ -242,7 +250,7 @@ jobs:
           case "${{ needs.prepare.outputs.env_key }}" in
             development)
               API_URL="${DEV_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
-              DEFAULT_ANDROID_CLIENT_ID="743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com"
+              DEFAULT_ANDROID_CLIENT_ID="743928421487-drob9n4untcogtn5v1ukp6lk3k5rid29.apps.googleusercontent.com"
               ;;
             preview)
               API_URL="${PREVIEW_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
@@ -250,12 +258,13 @@ jobs:
               ;;
             production)
               API_URL="${PROD_API_BASE_URL:-https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api}"
-              DEFAULT_ANDROID_CLIENT_ID="743928421487-drob9n4untcogtn5v1ukp6lk3k5rid29.apps.googleusercontent.com"
+              DEFAULT_ANDROID_CLIENT_ID="743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com"
               ;;
           esac
           echo "API_BASE_URL=$API_URL" >> "$GITHUB_ENV"
-          echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_CLIENT_ID:-743928421487-11ekdipsot3ai7elrfq6j90t2qiiu37f.apps.googleusercontent.com}" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_GOOGLE_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_CLIENT_ID:-743928421487-4k3rngu52s9ts2mpr032ladvu72v6ll7.apps.googleusercontent.com}" >> "$GITHUB_ENV"
           echo "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID:-$DEFAULT_ANDROID_CLIENT_ID}" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=${EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID:-743928421487-4utskc77u0k0sv6bjphfnp163ngboubh.apps.googleusercontent.com}" >> "$GITHUB_ENV"
 
       - name: Generate iOS native project (Expo Prebuild)
         run: npx expo prebuild --platform ios --clean --no-install
@@ -316,7 +325,7 @@ jobs:
               -scheme "$SCHEME" \
               -configuration "$CONFIGURATION" \
               -sdk iphoneos \
-              -archivePath "$RUNNER_TEMP/AIMall.xcarchive" \
+              -archivePath "$RUNNER_TEMP/AISA.xcarchive" \
               DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
               archive
 
@@ -337,7 +346,7 @@ jobs:
 
             mkdir -p "$RUNNER_TEMP/ipa-output"
             xcodebuild -exportArchive \
-              -archivePath "$RUNNER_TEMP/AIMall.xcarchive" \
+              -archivePath "$RUNNER_TEMP/AISA.xcarchive" \
               -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
               -exportPath "$RUNNER_TEMP/ipa-output"
 
@@ -363,7 +372,7 @@ jobs:
         if: steps.ios_build.outputs.ipa_generated == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: AI-MALL-IOS-${{ needs.prepare.outputs.env_upper }}
+          name: AISA-IOS-${{ needs.prepare.outputs.env_upper }}
           if-no-files-found: error
           path: ${{ runner.temp }}/ipa-output/*.ipa
 
@@ -385,11 +394,11 @@ jobs:
             echo "- **Build Number:** \`${{ needs.prepare.outputs.build_number }}\`"
             echo "- **Android Job Status:** \`${{ needs.build-android.result }}\`"
             if [[ "${{ needs.prepare.outputs.run_android }}" == "true" && "${{ needs.build-android.result }}" == "success" ]]; then
-              echo "- **Android Artifact:** \`AI-MALL-ANDROID-${{ needs.prepare.outputs.env_upper }}\`"
+              echo "- **Android Artifact:** \`AISA-ANDROID-${{ needs.prepare.outputs.env_upper }}\`"
             fi
             echo "- **iOS Job Status:** \`${{ needs.build-ios.result }}\`"
             if [[ "${{ needs.prepare.outputs.run_ios }}" == "true" && "${{ needs.build-ios.outputs.ipa_generated }}" == "true" ]]; then
-              echo "- **iOS Artifact:** \`AI-MALL-IOS-${{ needs.prepare.outputs.env_upper }}\`"
+              echo "- **iOS Artifact:** \`AISA-IOS-${{ needs.prepare.outputs.env_upper }}\`"
             elif [[ "${{ needs.prepare.outputs.run_ios }}" == "true" && "${{ needs.build-ios.result }}" == "success" ]]; then
               echo "- **iOS Artifact:** Unsigned simulator build verified (configure Apple signing secrets to export \`.ipa\`)"
             fi

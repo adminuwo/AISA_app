@@ -6,11 +6,13 @@ export const AIMALL_API =
   'https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api';
 export const AIMALL_ASSET_BASE_URL = 'https://aimall24.com';
 const DEFAULT_GOOGLE_WEB_CLIENT_ID =
-  '743928421487-11ekdipsot3ai7elrfq6j90t2qiiu37f.apps.googleusercontent.com';
+  '743928421487-4k3rngu52s9ts2mpr032ladvu72v6ll7.apps.googleusercontent.com';
 const DEFAULT_GOOGLE_DEV_ANDROID_CLIENT_ID =
-  '743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com';
-const DEFAULT_GOOGLE_PROD_ANDROID_CLIENT_ID =
   '743928421487-drob9n4untcogtn5v1ukp6lk3k5rid29.apps.googleusercontent.com';
+const DEFAULT_GOOGLE_PROD_ANDROID_CLIENT_ID =
+  '743928421487-d89abeillet67mq7eop2si1kdubse56k.apps.googleusercontent.com';
+const DEFAULT_GOOGLE_IOS_CLIENT_ID =
+  '743928421487-4utskc77u0k0sv6bjphfnp163ngboubh.apps.googleusercontent.com';
 
 const ENV_API_URLS: Record<AppEnvironment, string> = {
   development: AIMALL_API,
@@ -74,6 +76,9 @@ export const GOOGLE_WEB_CLIENT_ID =
   (typeof process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID === 'string'
     ? process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID.trim()
     : '') ||
+  (typeof process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID === 'string'
+    ? process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.trim()
+    : '') ||
   (typeof extra.googleClientId === 'string'
     ? extra.googleClientId.trim()
     : '') ||
@@ -86,9 +91,18 @@ const GOOGLE_ANDROID_CLIENT_ID =
   (typeof extra.googleAndroidClientId === 'string'
     ? extra.googleAndroidClientId.trim()
     : '') ||
-  (currentEnv === 'production'
-    ? DEFAULT_GOOGLE_PROD_ANDROID_CLIENT_ID
-    : DEFAULT_GOOGLE_DEV_ANDROID_CLIENT_ID);
+  (currentEnv === 'development'
+    ? DEFAULT_GOOGLE_DEV_ANDROID_CLIENT_ID
+    : DEFAULT_GOOGLE_PROD_ANDROID_CLIENT_ID);
+
+const GOOGLE_IOS_CLIENT_ID =
+  (typeof process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID === 'string'
+    ? process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID.trim()
+    : '') ||
+  (typeof extra.googleIosClientId === 'string'
+    ? extra.googleIosClientId.trim()
+    : '') ||
+  DEFAULT_GOOGLE_IOS_CLIENT_ID;
 
 export const RAZORPAY_KEY_ID =
   typeof process.env.EXPO_PUBLIC_RAZORPAY_KEY_ID === 'string'
@@ -106,10 +120,7 @@ export const ENV: EnvConfig = {
   assetBaseUrl: ASSET_BASE_URL,
   googleClientId: GOOGLE_WEB_CLIENT_ID,
   googleAndroidClientId: GOOGLE_ANDROID_CLIENT_ID,
-  googleIosClientId:
-    typeof process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID === 'string'
-      ? process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID.trim()
-      : '',
+  googleIosClientId: GOOGLE_IOS_CLIENT_ID,
   razorpayKeyId: RAZORPAY_KEY_ID,
   cloudinaryCloudName: CLOUDINARY_CLOUD_NAME,
   enableDebugLogs:
