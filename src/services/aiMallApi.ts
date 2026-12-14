@@ -578,6 +578,8 @@ function buildSubEndpoint(base: string, subPath = ''): string {
   return `${base}${subPath.startsWith('/') ? subPath : `/${subPath}`}`;
 }
 
+const mobileTtsCache = new Map<string, string>();
+
 export const voiceApi = {
   async process<T = unknown>(
     body: Record<string, unknown>,
@@ -628,8 +630,18 @@ export const voiceApi = {
   },
   async synthesizeSpeechDataUri(
     text: string,
-    languageCode = 'en-IN'
+    languageCode = 'en-IN',
+    options?: { voiceId?: string; rate?: number; pitch?: number; gender?: 'FEMALE' | 'MALE' }
   ): Promise<string> {
+    const trimmed = text.slice(0, 2500).trim();
+    const voiceId = (options?.voiceId || '').trim().toLowerCase();
+    const rate = options?.rate ?? 1.0;
+    const pitch = options?.pitch ?? 1.0;
+    const gender = options?.gender ?? 'FEMALE';
+    const cacheKey = `${trimmed}|${languageCode}|${voiceId}|${rate}|${pitch}|${gender}`;
+    const cached = mobileTtsCache.get(cacheKey);
+    if (cached) return cached;
+
     const base = API_BASE_URL.replace(/\/+$/, '');
     const token = getAuthToken();
     const res = await fetch(`${base}/voice/synthesize`, {
@@ -639,9 +651,13 @@ export const voiceApi = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({
-        text: text.slice(0, 2500),
+        text: trimmed,
         languageCode,
-        gender: 'FEMALE',
+        ...(voiceId ? { voiceId } : {}),
+        gender,
+        rate,
+        pitch,
+        format: 'json',
       }),
     });
 
@@ -649,19 +665,17 @@ export const voiceApi = {
       throw new Error(`TTS failed (HTTP ${res.status})`);
     }
 
-    const blob = await res.blob();
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          resolve(reader.result);
-        } else {
-          reject(new Error('Failed to decode synthesized speech.'));
-        }
-      };
-      reader.onerror = () => reject(new Error('Failed to read synthesized speech.'));
-      reader.readAsDataURL(blob);
-    });
+    const json = (await res.json()) as { audioBase64?: string; mimeType?: string };
+    if (!json?.audioBase64) {
+      throw new Error('Failed to decode synthesized speech.');
+    }
+    const dataUri = `data:${json.mimeType || 'audio/mpeg'};base64,${json.audioBase64}`;
+    mobileTtsCache.set(cacheKey, dataUri);
+    if (mobileTtsCache.size > 25) {
+      const oldest = mobileTtsCache.keys().next().value;
+      if (oldest) mobileTtsCache.delete(oldest);
+    }
+    return dataUri;
   },
 };
 

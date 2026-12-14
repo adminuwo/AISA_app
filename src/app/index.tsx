@@ -87,7 +87,7 @@ import {
   setStoredPendingShareId,
 } from '../services/secureStorage';
 import { getNotifications } from '../services/userWorkspaceApi';
-import { getSpeechModule } from '../utils/voiceSettings';
+import { getNeuralVoiceById, getSpeechModule } from '../utils/voiceSettings';
 
 interface ChatBranchVersion {
   id: string;
@@ -904,39 +904,21 @@ export default function ChatScreen() {
     const ttsSeq = ttsSessionSeqRef.current;
     try {
       const parsedForSpeech = parseClarifyingMessage(msg.text, languageCode);
-      const cleanText = parsedForSpeech.spokenText
-        .replace(/[#*_`~>]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const speech = getSpeechModule();
-      if (speech) {
-        setSpeakingMessageId(msg.id);
-        if (Platform.OS !== 'web') {
-          await setAudioModeAsync({
-            allowsRecording: false,
-            playsInSilentMode: true,
-          }).catch(() => {});
-          if (ttsSessionSeqRef.current !== ttsSeq) return;
-        }
-        await speech.stop().catch(() => {});
-        if (ttsSessionSeqRef.current !== ttsSeq) return;
-        speech.speak(cleanText, {
-          language: language.sttLocale || language.ttsLocale,
-          rate: voicePref.rate || 1.0,
-          pitch: voicePref.pitch || 1.0,
-          ...(voicePref.voiceId ? { voice: voicePref.voiceId } : {}),
-          onDone: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
-          onStopped: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
-          onError: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
-        });
-        return;
-      }
+      const cleanText = parsedForSpeech.spokenText.slice(0, 2400).trim();
 
       setSynthesizingMessageId(msg.id);
       try {
+        const selectedVoice = getNeuralVoiceById(
+          voicePref.voiceId || String(user?.personalizations?.voiceId || '')
+        );
         const dataUri = await voiceApi.synthesizeSpeechDataUri(
           cleanText,
-          language.ttsLocale
+          language.ttsLocale,
+          {
+            voiceId: selectedVoice.id,
+            rate: voicePref.rate || 1.0,
+            pitch: voicePref.pitch || 1.0,
+          }
         );
         if (ttsSessionSeqRef.current !== ttsSeq) return;
         setSynthesizingMessageId(null);
@@ -946,6 +928,7 @@ export default function ChatScreen() {
           const audio = new Audio(dataUri);
           webTtsAudioRef.current = audio;
           audio.onended = () => setSpeakingMessageId(null);
+          audio.onerror = () => setSpeakingMessageId(null);
           await audio.play();
           return;
         }
@@ -960,16 +943,45 @@ export default function ChatScreen() {
         return;
       } catch (serverTtsErr) {
         if (ttsSessionSeqRef.current !== ttsSeq) return;
+        setSynthesizingMessageId(null);
+        const fallbackClean = cleanText
+          .replace(/[#*_`~>]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+        const speech = getSpeechModule();
+        if (speech) {
+          setSpeakingMessageId(msg.id);
+          if (Platform.OS !== 'web') {
+            await setAudioModeAsync({
+              allowsRecording: false,
+              playsInSilentMode: true,
+            }).catch(() => {});
+            if (ttsSessionSeqRef.current !== ttsSeq) return;
+          }
+          await speech.stop().catch(() => {});
+          if (ttsSessionSeqRef.current !== ttsSeq) return;
+          speech.speak(fallbackClean, {
+            language: language.sttLocale || language.ttsLocale,
+            rate: voicePref.rate || 1.0,
+            pitch: voicePref.pitch || 1.0,
+            ...(voicePref.voiceId ? { voice: voicePref.voiceId } : {}),
+            onDone: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
+            onStopped: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
+            onError: () => setSpeakingMessageId((prev) => (prev === msg.id ? null : prev)),
+          });
+          return;
+        }
+
         if (
           Platform.OS === 'web' &&
           typeof window !== 'undefined' &&
           'speechSynthesis' in window &&
           typeof SpeechSynthesisUtterance !== 'undefined'
         ) {
-          setSynthesizingMessageId(null);
           setSpeakingMessageId(msg.id);
           window.speechSynthesis.cancel();
-          const utterance = new SpeechSynthesisUtterance(cleanText);
+          const utterance = new SpeechSynthesisUtterance(fallbackClean);
           utterance.lang = language.sttLocale || language.ttsLocale;
           utterance.rate = voicePref.rate || 1.0;
           utterance.pitch = voicePref.pitch || 1.0;

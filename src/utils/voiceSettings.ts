@@ -36,10 +36,38 @@ export interface DeviceVoiceOption {
   isMatchingLocale: boolean;
 }
 
+export interface AisaNeuralVoice {
+  id: string;
+  name: string;
+  gender: 'FEMALE' | 'MALE';
+  accent: 'Indian' | 'Global';
+  tagline: string;
+}
+
+export const DEFAULT_NEURAL_VOICE_ID = 'ananya';
+
+export const AISA_NEURAL_VOICES: AisaNeuralVoice[] = [
+  { id: 'ananya', name: 'Ananya', gender: 'FEMALE', accent: 'Indian', tagline: 'Warm & Friendly' },
+  { id: 'aarav', name: 'Aarav', gender: 'MALE', accent: 'Indian', tagline: 'Calm & Confident' },
+  { id: 'kavya', name: 'Kavya', gender: 'FEMALE', accent: 'Indian', tagline: 'Bright & Energetic' },
+  { id: 'arjun', name: 'Arjun', gender: 'MALE', accent: 'Indian', tagline: 'Clear & Professional' },
+  { id: 'aarti', name: 'Aarti', gender: 'FEMALE', accent: 'Indian', tagline: 'Crisp & Expressive' },
+  { id: 'kunal', name: 'Kunal', gender: 'MALE', accent: 'Indian', tagline: 'Deep & Steady' },
+  { id: 'swara', name: 'Swara', gender: 'FEMALE', accent: 'Indian', tagline: 'Classic & Soft' },
+  { id: 'rehaan', name: 'Rehaan', gender: 'MALE', accent: 'Indian', tagline: 'Smooth & Conversational' },
+  { id: 'ava', name: 'Ava', gender: 'FEMALE', accent: 'Global', tagline: 'Natural International' },
+  { id: 'andrew', name: 'Andrew', gender: 'MALE', accent: 'Global', tagline: 'Warm International' },
+];
+
+export function getNeuralVoiceById(id?: string | null): AisaNeuralVoice {
+  const key = String(id || '').trim().toLowerCase();
+  return AISA_NEURAL_VOICES.find((v) => v.id === key) || AISA_NEURAL_VOICES[0];
+}
+
 export const DEFAULT_VOICE_PREFERENCE: StoredVoicePreference = {
   presetId: 'natural',
-  voiceId: '',
-  voiceName: '',
+  voiceId: DEFAULT_NEURAL_VOICE_ID,
+  voiceName: 'Ananya',
   rate: 1.0,
   pitch: 1.0,
 };
