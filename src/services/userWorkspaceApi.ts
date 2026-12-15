@@ -25,6 +25,9 @@ export interface UserProfileData {
   knownDevices?: ActiveDeviceSession[];
   personalizations?: {
     saveHistory?: boolean;
+    memoryEnabled?: boolean;
+    referenceChatHistory?: boolean;
+    voiceId?: string;
     tone?: string;
     language?: string;
     languageCode?: string;
@@ -80,6 +83,53 @@ export async function uploadUserAvatar(imageBase64: string): Promise<string> {
 
 export async function deleteMyAccount(): Promise<void> {
   await apiClient.delete('/user/me');
+}
+
+export interface UserMemoryItem {
+  id: string;
+  content: string;
+  category?: string;
+  source?: 'auto' | 'manual';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function getUserMemories(): Promise<{
+  memories: UserMemoryItem[];
+  memoryEnabled: boolean;
+}> {
+  const { data } = await apiClient.get<{
+    memories?: UserMemoryItem[];
+    memoryEnabled?: boolean;
+  }>('/user/memories');
+  return {
+    memories: Array.isArray(data?.memories) ? data.memories : [],
+    memoryEnabled: data?.memoryEnabled !== false,
+  };
+}
+
+export async function addUserMemory(
+  content: string,
+  category = 'general'
+): Promise<UserMemoryItem[]> {
+  const { data } = await apiClient.post<{
+    memories?: UserMemoryItem[];
+  }>('/user/memories', { content, category });
+  return Array.isArray(data?.memories) ? data.memories : [];
+}
+
+export async function deleteUserMemory(memoryId: string): Promise<UserMemoryItem[]> {
+  const { data } = await apiClient.delete<{
+    memories?: UserMemoryItem[];
+  }>(`/user/memories/${encodeURIComponent(memoryId)}`);
+  return Array.isArray(data?.memories) ? data.memories : [];
+}
+
+export async function clearUserMemories(): Promise<UserMemoryItem[]> {
+  const { data } = await apiClient.delete<{
+    memories?: UserMemoryItem[];
+  }>('/user/memories');
+  return Array.isArray(data?.memories) ? data.memories : [];
 }
 
 function normalizeDeviceSessions(

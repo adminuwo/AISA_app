@@ -20,7 +20,7 @@ export default function AiProfileScreen() {
   if (isBootstrapping || !isAuthenticated) return null;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bgTop }]}>
       <View style={[styles.header, { borderBottomColor: colors.cardBorder }]}>
         <TouchableOpacity onPress={() => router.navigate('/profile')} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={colors.textDark} />

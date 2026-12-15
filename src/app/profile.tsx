@@ -20,10 +20,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { setAudioModeAsync } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import { AisaLogo } from '../components/AisaLogo';
 import { AiProfileSettingsCard } from '../components/AiProfileSettingsCard';
+import { SavedMemoriesSettingsCard } from '../components/SavedMemoriesSettingsCard';
 import { AppTextInput as TextInput } from '../components/AppTextInput';
 import { ensureDeviceFolderPermission } from '../components/DeviceFolderPermissionModal';
 import { LegalPoliciesModal } from '../components/LegalPoliciesModal';
@@ -37,9 +38,11 @@ import { setStoredRememberedEmail } from '../services/secureStorage';
 import { getCurrentDeviceLabel } from '../utils/deviceInfo';
 import { dismissKeyboardOnOutsideTap, useKeyboardHeight } from '../utils/keyboardDismiss';
 import {
+  AISA_NEURAL_VOICES,
   detectMatchingPresetId,
   DeviceVoiceOption,
   formatVoicePreferenceSummary,
+  getNeuralVoiceById,
   getSamplePhraseForLanguage,
   getSpeechModule,
   loadDeviceVoices,
@@ -47,6 +50,7 @@ import {
   VOICE_PRESETS,
   VOICE_SPEED_OPTIONS,
 } from '../utils/voiceSettings';
+import { voiceApi } from '../services/aiMallApi';
 import {
   ActiveDeviceSession,
   changeMyPassword,
@@ -136,8 +140,125 @@ export default function ProfileScreen() {
   const [loadingVoices, setLoadingVoices] = useState(false);
   const [showAllDeviceVoices, setShowAllDeviceVoices] = useState(false);
   const [isTestingVoice, setIsTestingVoice] = useState(false);
+  const [previewingVoiceId, setPreviewingVoiceId] = useState<string | null>(null);
+  const [loadingPreviewVoiceId, setLoadingPreviewVoiceId] = useState<string | null>(null);
+  const previewSeqRef = useRef(0);
+  const webPreviewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewPlayer = useAudioPlayer(null);
+  const previewPlayerStatus = useAudioPlayerStatus(previewPlayer);
   const keyboardHeight = useKeyboardHeight();
   const changePwScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const selectedNeuralVoice = getNeuralVoiceById(
+    voicePref.voiceId || String(user?.personalizations?.voiceId || '')
+  );
+
+  const stopNeuralPreview = () => {
+    previewSeqRef.current += 1;
+    setPreviewingVoiceId(null);
+    setLoadingPreviewVoiceId(null);
+    setIsTestingVoice(false);
+    try {
+      previewPlayer.pause();
+    } catch {
+      // Ignore
+    }
+    if (webPreviewAudioRef.current) {
+      webPreviewAudioRef.current.pause();
+      webPreviewAudioRef.current = null;
+    }
+    const speech = getSpeechModule();
+    void speech?.stop().catch(() => {});
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  useEffect(() => {
+    if (previewPlayerStatus.didJustFinish) {
+      setPreviewingVoiceId(null);
+      setIsTestingVoice(false);
+    }
+  }, [previewPlayerStatus.didJustFinish]);
+
+  const handleSelectNeuralVoice = async (voiceId: string) => {
+    const v = getNeuralVoiceById(voiceId);
+    await setVoicePref({ voiceId: v.id, voiceName: v.name });
+    updateLocalUser({
+      personalizations: { ...(user?.personalizations || {}), voiceId: v.id },
+    });
+    if (isAuthenticated) {
+      try {
+        await updatePersonalizations({ voiceId: v.id });
+      } catch {
+        // Non-blocking sync
+      }
+    }
+  };
+
+  const handlePreviewNeuralVoice = async (voiceId: string) => {
+    if (previewingVoiceId === voiceId || loadingPreviewVoiceId === voiceId) {
+      stopNeuralPreview();
+      return;
+    }
+    stopNeuralPreview();
+    const seq = previewSeqRef.current;
+    const v = getNeuralVoiceById(voiceId);
+    const sample =
+      language.code === 'en'
+        ? `Hi, I am ${v.name}, your AISA voice assistant. How can I help you today?`
+        : getSamplePhraseForLanguage(language.code);
+
+    setLoadingPreviewVoiceId(v.id);
+    setIsTestingVoice(true);
+    try {
+      const dataUri = await voiceApi.synthesizeSpeechDataUri(
+        sample,
+        language.ttsLocale || 'en-IN',
+        {
+          voiceId: v.id,
+          rate: voicePref.rate || 1.0,
+          pitch: voicePref.pitch || 1.0,
+        }
+      );
+      if (previewSeqRef.current !== seq) return;
+      setLoadingPreviewVoiceId(null);
+      setPreviewingVoiceId(v.id);
+
+      if (Platform.OS === 'web' && typeof Audio !== 'undefined') {
+        const audio = new Audio(dataUri);
+        webPreviewAudioRef.current = audio;
+        audio.onended = () => {
+          if (previewSeqRef.current === seq) {
+            setPreviewingVoiceId(null);
+            setIsTestingVoice(false);
+          }
+        };
+        audio.onerror = () => {
+          if (previewSeqRef.current === seq) {
+            setPreviewingVoiceId(null);
+            setIsTestingVoice(false);
+          }
+        };
+        await audio.play();
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: false,
+        playsInSilentMode: true,
+      }).catch(() => {});
+      if (previewSeqRef.current !== seq) return;
+      previewPlayer.replace({ uri: dataUri });
+      previewPlayer.play();
+      return;
+    } catch {
+      if (previewSeqRef.current !== seq) return;
+      setLoadingPreviewVoiceId(null);
+      setPreviewingVoiceId(null);
+      setIsTestingVoice(false);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -220,6 +341,10 @@ export default function ProfileScreen() {
         updateLocalUser({ avatar: resolvedAvatar });
         if (typeof profile.personalizations?.saveHistory === 'boolean') {
           setSaveHistory(profile.personalizations.saveHistory);
+        }
+        if (typeof profile.personalizations?.voiceId === 'string' && profile.personalizations.voiceId.trim()) {
+          const syncedVoice = getNeuralVoiceById(profile.personalizations.voiceId);
+          void setVoicePref({ voiceId: syncedVoice.id, voiceName: syncedVoice.name });
         }
         const savedTheme = profile.personalizations?.theme;
         if (savedTheme === 'Dark') {
@@ -972,6 +1097,10 @@ export default function ProfileScreen() {
 
             <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
 
+            <SavedMemoriesSettingsCard />
+
+            <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
+
             <AiProfileSettingsCard />
 
             <View style={[styles.prefDivider, { backgroundColor: colors.borderLight }]} />
@@ -1684,6 +1813,73 @@ export default function ProfileScreen() {
                 contentContainerStyle={styles.voiceModalScrollContent}
                 showsVerticalScrollIndicator={false}
               >
+                {/* Curated AISA™ Neural Agent Voices */}
+                <Text style={[styles.sessionsExpandedHeader, { color: colors.primaryText }]}>
+                  AISA™ AGENT VOICES ({selectedNeuralVoice.name})
+                </Text>
+                {AISA_NEURAL_VOICES.map((v) => {
+                  const isSelected = selectedNeuralVoice.id === v.id;
+                  const isLoading = loadingPreviewVoiceId === v.id;
+                  const isPlaying = previewingVoiceId === v.id;
+                  return (
+                    <TouchableOpacity
+                      key={v.id}
+                      onPress={() => void handleSelectNeuralVoice(v.id)}
+                      activeOpacity={0.82}
+                      style={[
+                        styles.deviceRowCard,
+                        {
+                          backgroundColor: isSelected ? colors.pillBg : colors.surfaceBg,
+                          borderColor: isSelected ? colors.primary : colors.borderLight,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[styles.deviceIconCircle, { backgroundColor: colors.cardBg }]}
+                      >
+                        <Ionicons
+                          name={v.gender === 'MALE' ? 'person-outline' : 'sparkles-outline'}
+                          size={16}
+                          color={colors.primaryText}
+                        />
+                      </View>
+                      <View style={styles.flex}>
+                        <Text style={[styles.deviceName, { color: colors.textDark }]}>
+                          {v.name}
+                        </Text>
+                        <Text style={[styles.deviceMeta, { color: colors.textMuted }]}>
+                          {v.tagline} • {v.accent} {v.gender === 'MALE' ? 'Male' : 'Female'}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => void handlePreviewNeuralVoice(v.id)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={[
+                          styles.deviceIconCircle,
+                          {
+                            backgroundColor: isPlaying ? colors.primary : colors.cardBg,
+                            marginRight: isSelected ? 6 : 0,
+                          },
+                        ]}
+                        accessibilityLabel={`Preview ${v.name}`}
+                      >
+                        {isLoading ? (
+                          <ActivityIndicator size="small" color={colors.primaryText} />
+                        ) : (
+                          <Ionicons
+                            name={isPlaying ? 'stop' : 'play'}
+                            size={14}
+                            color={isPlaying ? '#FFFFFF' : colors.primaryText}
+                          />
+                        )}
+                      </TouchableOpacity>
+                      {isSelected ? (
+                        <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+
                 {/* Presets */}
                 <Text style={[styles.sessionsExpandedHeader, { color: colors.primaryText }]}>
                   {t('voicePresetLabel')}
@@ -1920,52 +2116,11 @@ export default function ProfileScreen() {
               <View style={styles.modalActions}>
                 <TouchableOpacity
                   onPress={() => {
-                    const speech = getSpeechModule();
                     if (isTestingVoice) {
-                      void speech?.stop().catch(() => {});
-                      if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                        window.speechSynthesis.cancel();
-                      }
-                      setIsTestingVoice(false);
+                      stopNeuralPreview();
                       return;
                     }
-                    const sample = getSamplePhraseForLanguage(language.code);
-                    if (speech) {
-                      setIsTestingVoice(true);
-                      void (async () => {
-                        if (Platform.OS !== 'web') {
-                          await setAudioModeAsync({
-                            allowsRecording: false,
-                            playsInSilentMode: true,
-                          }).catch(() => {});
-                        }
-                        await speech.stop().catch(() => {});
-                        speech.speak(sample, {
-                          language: language.sttLocale || language.ttsLocale,
-                          rate: voicePref.rate || 1.0,
-                          pitch: voicePref.pitch || 1.0,
-                          ...(voicePref.voiceId ? { voice: voicePref.voiceId } : {}),
-                          onDone: () => setIsTestingVoice(false),
-                          onStopped: () => setIsTestingVoice(false),
-                          onError: () => setIsTestingVoice(false),
-                        });
-                      })();
-                    } else if (
-                      Platform.OS === 'web' &&
-                      typeof window !== 'undefined' &&
-                      'speechSynthesis' in window &&
-                      typeof SpeechSynthesisUtterance !== 'undefined'
-                    ) {
-                      setIsTestingVoice(true);
-                      window.speechSynthesis.cancel();
-                      const u = new SpeechSynthesisUtterance(sample);
-                      u.lang = language.sttLocale || language.ttsLocale;
-                      u.rate = voicePref.rate || 1.0;
-                      u.pitch = voicePref.pitch || 1.0;
-                      u.onend = () => setIsTestingVoice(false);
-                      u.onerror = () => setIsTestingVoice(false);
-                      window.speechSynthesis.speak(u);
-                    }
+                    void handlePreviewNeuralVoice(selectedNeuralVoice.id);
                   }}
                   style={[
                     styles.modalCancelBtn,
@@ -1982,9 +2137,7 @@ export default function ProfileScreen() {
 
                 <TouchableOpacity
                   onPress={() => {
-                    const speech = getSpeechModule();
-                    void speech?.stop().catch(() => {});
-                    setIsTestingVoice(false);
+                    stopNeuralPreview();
                     setVoiceModalVisible(false);
                   }}
                   activeOpacity={0.86}

@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 export type AppEnvironment = 'development' | 'preview' | 'production';
 
 export const AIMALL_API =
-  'https://ai-mall-app.orangewave-9a62bb29.centralindia.azurecontainerapps.io/api';
+  'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api';
 export const AIMALL_ASSET_BASE_URL = 'https://aimall24.com';
 const DEFAULT_GOOGLE_WEB_CLIENT_ID =
   '743928421487-4k3rngu52s9ts2mpr032ladvu72v6ll7.apps.googleusercontent.com';
