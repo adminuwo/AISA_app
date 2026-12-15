@@ -454,11 +454,11 @@ export function LiveVoiceModal({
         return;
       }
 
-      // Auto-commit after 1.5s of silence following partial speech
+      // Auto-commit quickly after ~850ms of silence following partial speech
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = setTimeout(() => {
         commitCurrentTranscript();
-      }, 1500);
+      }, 850);
     });
 
     const volumeSub = speechMod.addListener('volumechange', (event) => {
@@ -482,7 +482,7 @@ export function LiveVoiceModal({
         void submitVoiceTurn({ text });
       } else if (!mutedRef.current) {
         // iOS/Android timed out waiting for speech -> gently re-arm listening
-        scheduleNextListen(400);
+        scheduleNextListen(200);
       }
     });
 
@@ -517,7 +517,7 @@ export function LiveVoiceModal({
     if (!visible) return;
     if (playerStatus.didJustFinish && phaseRef.current === 'speaking') {
       if (!mutedRef.current) {
-        scheduleNextListen(350);
+        scheduleNextListen(180);
       } else {
         setPhase('muted');
       }
@@ -536,7 +536,7 @@ export function LiveVoiceModal({
         setErrorNote(null);
         setVoicePickerOpen(false);
         void startListeningRef.current();
-      }, 60);
+      }, 20);
       return () => clearTimeout(timer);
     }
     turnSeqRef.current += 1;
