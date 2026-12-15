@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import { getAiProfile, updateAiProfile } from '../services/userWorkspaceApi';
 
@@ -39,8 +40,37 @@ const USE_CASE_OPTIONS = [
   'Other',
 ];
 
+const LABEL_HI: Record<string, string> = {
+  Student: 'छात्र / छात्रा',
+  'Working Professional': 'कार्यरत पेशेवर',
+  'Software Developer / IT Professional': 'सॉफ्टवेयर डेवलपर / आईटी पेशेवर',
+  'Business Owner / Entrepreneur': 'व्यवसाय मालिक / उद्यमी',
+  'Freelancer / Consultant': 'फ्रीलांसर / सलाहकार',
+  'Teacher / Educator': 'शिक्षक / प्रशिक्षक',
+  'Researcher / Academic': 'शोधकर्ता / शिक्षाविद',
+  'Job Seeker': 'नौकरी की तलाश में',
+  'Content Creator': 'कंटेंट क्रिएटर',
+  'Designer / Creative Professional': 'डिज़ाइनर / क्रिएटिव पेशेवर',
+  'Government Employee': 'सरकारी कर्मचारी',
+  Homemaker: 'गृहिणी',
+  'Learning & Education': 'सीखना और शिक्षा',
+  'Coding & Software Development': 'कोडिंग और सॉफ्टवेयर डेवलपमेंट',
+  'Work & Productivity': 'काम और उत्पादकता',
+  'Business & Entrepreneurship': 'व्यवसाय और उद्यमिता',
+  'Research & Analysis': 'शोध और विश्लेषण',
+  'Writing & Content Creation': 'लेखन और कंटेंट निर्माण',
+  'Career & Job Preparation': 'करियर और नौकरी की तैयारी',
+  'Marketing & Social Media': 'मार्केटिंग और सोशल मीडिया',
+  'Data Analysis': 'डेटा विश्लेषण',
+  'Creative Ideas & Brainstorming': 'रचनात्मक विचार और मंथन',
+  'Personal Assistance & Daily Tasks': 'व्यक्तिगत सहायता और दैनिक कार्य',
+  Other: 'अन्य',
+};
+
 export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpanded?: boolean }) {
   const { user, isAuthenticated, updateLocalUser } = useAuth();
+  const { language } = useLanguage();
+  const isHindi = language?.name === 'Hindi';
   const { colors } = useTheme();
   const [roles, setRoles] = useState<string[]>([]);
   const [customRole, setCustomRole] = useState('');
@@ -105,40 +135,41 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
     }
   };
 
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-      ]}
-    >
-      <View style={styles.header}>
-        <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.badge}>
-          <Ionicons name="person-circle-outline" size={20} color="#FFFFFF" />
-        </LinearGradient>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.textDark }]}>AI Personal Context</Text>
-        </View>
-        {!defaultExpanded && (
+  if (!defaultExpanded) {
+    return (
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+        ]}
+      >
+        <View style={styles.header}>
+          <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.badge}>
+            <Ionicons name="person-circle-outline" size={20} color="#FFFFFF" />
+          </LinearGradient>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.textDark }]}>
+              {isHindi ? 'एआई व्यक्तिगत संदर्भ' : 'AI Personal Context'}
+            </Text>
+          </View>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => router.push('/ai-profile')}
           >
             <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.saveBtn}>
-              <Text style={styles.saveText}>Edit</Text>
+              <Text style={styles.saveText}>{isHindi ? 'संपादित करें' : 'Edit'}</Text>
             </LinearGradient>
           </TouchableOpacity>
-        )}
+        </View>
       </View>
+    );
+  }
 
-      {!!savedMsg && !expanded && (
-        <Text style={[styles.savedText, { color: colors.textMuted, marginTop: 6 }]}>{savedMsg}</Text>
-      )}
-
-      {expanded && (
-        <View style={{ marginTop: 10 }}>
-
-      <Text style={[styles.label, { color: colors.textMuted }]}>ROLES</Text>
+  return (
+    <View style={styles.flatWrap}>
+      <Text style={[styles.label, { color: colors.primary }]}>
+        {isHindi ? 'भूमिकाएँ' : 'ROLES'}
+      </Text>
       <View style={styles.chipWrap}>
         {ROLE_OPTIONS.map((opt) => {
           const active = roles.includes(opt);
@@ -156,7 +187,7 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
               ]}
             >
               <Text style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textDark }]}>
-                {opt}
+                {isHindi ? LABEL_HI[opt] || opt : opt}
               </Text>
             </TouchableOpacity>
           );
@@ -177,8 +208,8 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
         />
       )}
 
-      <Text style={[styles.label, { color: colors.textMuted, marginTop: 16 }]}>
-        MAINLY USE AISA FOR / INTERESTS
+      <Text style={[styles.label, { color: colors.primary, marginTop: 18 }]}>
+        {isHindi ? 'मुख्य उपयोग / रुचियाँ' : 'MAINLY USE AISA FOR / INTERESTS'}
       </Text>
       <View style={styles.chipWrap}>
         {USE_CASE_OPTIONS.map((opt) => {
@@ -197,7 +228,7 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
               ]}
             >
               <Text style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textDark }]}>
-                {opt}
+                {isHindi ? LABEL_HI[opt] || opt : opt}
               </Text>
             </TouchableOpacity>
           );
@@ -218,7 +249,9 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
         />
       )}
 
-      <Text style={[styles.label, { color: colors.textMuted, marginTop: 16 }]}>ABOUT ME</Text>
+      <Text style={[styles.label, { color: colors.primary, marginTop: 18 }]}>
+        {isHindi ? 'मेरे बारे में' : 'ABOUT ME'}
+      </Text>
       <AppTextInput
         value={aboutUser}
         editable={!saving}
@@ -227,7 +260,11 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
         multiline
         numberOfLines={3}
         textAlignVertical="top"
-        placeholder="Tell AISA about yourself, your work, interests, or current projects..."
+        placeholder={
+          isHindi
+            ? 'AISA को अपने, अपने काम, रुचियों या वर्तमान प्रोजेक्ट्स के बारे में बताएं...'
+            : 'Tell AISA about yourself, your work, interests, or current projects...'
+        }
         placeholderTextColor={colors.textMuted}
         style={[
           styles.textarea,
@@ -239,17 +276,20 @@ export function AiProfileSettingsCard({ defaultExpanded = false }: { defaultExpa
         <Text style={[styles.savedText, { color: colors.textMuted }]}>{savedMsg}</Text>
         <TouchableOpacity disabled={saving} activeOpacity={0.85} onPress={() => void handleSave()}>
           <LinearGradient colors={['#4F46E5', '#7C3AED']} style={styles.saveBtn}>
-            <Text style={styles.saveText}>{saving ? 'Saving...' : 'Save AI Profile'}</Text>
+            <Text style={styles.saveText}>
+              {saving ? (isHindi ? 'सहेजा जा रहा है...' : 'Saving...') : isHindi ? 'एआई प्रोफ़ाइल सहेजें' : 'Save AI Profile'}
+            </Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
-        </View>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  flatWrap: {
+    paddingVertical: 4,
+  },
   card: {
     borderRadius: 20,
     borderWidth: 1,
@@ -278,9 +318,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   label: {
-    fontSize: 11,
-    fontWeight: '700',
-    marginBottom: 8,
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 10,
   },
   chipWrap: {
     flexDirection: 'row',
@@ -295,7 +335,7 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   input: {
     marginTop: 10,

@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AppTextInput } from './AppTextInput';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import {
   UserMemoryItem,
@@ -24,6 +25,8 @@ import {
 
 export function SavedMemoriesSettingsCard() {
   const { user, isAuthenticated, updateLocalUser } = useAuth();
+  const { language } = useLanguage();
+  const isHindi = language?.name === 'Hindi';
   const { colors } = useTheme();
 
   const [memoryEnabledOverride, setMemoryEnabledOverride] = useState<boolean | null>(null);
@@ -175,10 +178,10 @@ export function SavedMemoriesSettingsCard() {
       <View style={styles.toggleRow}>
         <View style={styles.flex}>
           <Text style={[styles.rowTitle, { color: colors.textDark }]}>
-            Long-Term Memory (Cross-Chat)
+            {isHindi ? 'दीर्घकालिक मेमोरी (क्रॉस-चैट)' : 'Long-Term Memory (Cross-Chat)'}
           </Text>
           <Text style={[styles.rowSub, { color: colors.textMuted }]}>
-            Remember key facts you share across different chats
+            {isHindi ? 'विभिन्न चैट में साझा किए गए मुख्य तथ्य याद रखें' : 'Remember key facts you share across different chats'}
           </Text>
         </View>
         <Switch
@@ -189,7 +192,7 @@ export function SavedMemoriesSettingsCard() {
         />
       </View>
 
-      {/* Reference Past Chats Toggle */}
+      {/* {isHindi ? 'पिछली चैट का संदर्भ लें' : 'Reference Past Chats'} Toggle */}
       <View
         style={[
           styles.toggleRow,
@@ -199,10 +202,10 @@ export function SavedMemoriesSettingsCard() {
       >
         <View style={styles.flex}>
           <Text style={[styles.rowTitle, { color: colors.textDark }]}>
-            Reference Past Chats
+            {isHindi ? 'पिछली चैट का संदर्भ लें' : 'Reference Past Chats'}
           </Text>
           <Text style={[styles.rowSub, { color: colors.textMuted }]}>
-            Recall earlier details across your unlocked past chats
+            {isHindi ? 'अपनी अनलॉक की गई पिछली चैट के विवरण याद रखें' : 'Recall earlier details across your unlocked past chats'}
           </Text>
         </View>
         <Switch
@@ -216,7 +219,7 @@ export function SavedMemoriesSettingsCard() {
         />
       </View>
 
-      {/* Manage Saved Memories Accordion Trigger */}
+      {/* {isHindi ? 'सहेजी गई मेमोरी प्रबंधित करें' : 'Manage Saved Memories'} Accordion Trigger */}
       <TouchableOpacity
         onPress={handleToggleExpanded}
         activeOpacity={0.8}
@@ -234,7 +237,7 @@ export function SavedMemoriesSettingsCard() {
             style={[styles.manageBtnText, { color: colors.textDark }]}
             numberOfLines={1}
           >
-            Manage Saved Memories
+            {isHindi ? 'सहेजी गई मेमोरी प्रबंधित करें' : 'Manage Saved Memories'}
           </Text>
           {isAuthenticated ? (
             <View style={[styles.countPill, { backgroundColor: colors.pillBg }]}>

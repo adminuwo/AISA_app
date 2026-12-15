@@ -49,6 +49,7 @@ import { useTheme } from '../context/ThemeContext';
 import {
   buildClarifyingSystemInstruction,
   parseClarifyingMessage,
+  parseFollowUpSuggestions,
 } from '../utils/clarifyingQuestions';
 import {
   getSpeechNormalizedLevel,
@@ -1953,11 +1954,43 @@ export default function ChatScreen() {
                       </Text>
                     ) : (
                       <>
-                        <MarkdownMessage
-                          text={parsedAssistant?.cleanText ?? item.text}
-                          colors={colors}
-                          formatMath={formatReadableMath}
-                        />
+                        {(() => {
+                          const { cleanText, suggestions } = parseFollowUpSuggestions(
+                            parsedAssistant?.cleanText ?? item.text
+                          );
+                          return (
+                            <>
+                              <MarkdownMessage
+                                text={cleanText}
+                                colors={colors}
+                                formatMath={formatReadableMath}
+                              />
+                              {suggestions.length > 0 && isLatestAssistant && !sending && (
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                                  {suggestions.map((sug) => (
+                                    <TouchableOpacity
+                                      key={sug}
+                                      activeOpacity={0.8}
+                                      onPress={() => void handleSend(sug)}
+                                      style={{
+                                        borderWidth: 1,
+                                        borderColor: colors.cardBorder,
+                                        backgroundColor: colors.cardBg,
+                                        borderRadius: 12,
+                                        paddingHorizontal: 10,
+                                        paddingVertical: 6,
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 12, fontWeight: '500', color: colors.primaryText }}>
+                                        {sug}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                              )}
+                            </>
+                          );
+                        })()}
                         {parsedAssistant && parsedAssistant.questions.length > 0 ? (
                           <ClarifyingQuestionsCard
                             questions={parsedAssistant.questions}

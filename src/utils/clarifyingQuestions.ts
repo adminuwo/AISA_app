@@ -394,3 +394,21 @@ export function formatClarifyingAnswers(
   return lines.join('\n');
 }
 
+
+export function parseFollowUpSuggestions(text: string): {
+  cleanText: string;
+  suggestions: string[];
+} {
+  const match = /<aisa_suggestions>\s*([\s\S]*?)\s*<\/aisa_suggestions>/i.exec(text);
+  if (!match) return { cleanText: text, suggestions: [] };
+  const cleanText = text.replace(match[0], '').trim();
+  try {
+    const parsed = JSON.parse(match[1]);
+    const suggestions = Array.isArray(parsed)
+      ? parsed.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3)
+      : [];
+    return { cleanText, suggestions };
+  } catch {
+    return { cleanText, suggestions: [] };
+  }
+}
