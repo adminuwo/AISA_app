@@ -33,7 +33,7 @@ import {
  * Secure AI Gateway Login screen wired to POST /auth/login and POST /auth/google.
  */
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, signInWithApple, appleLoading } = useAuth();
   const { signInWithGoogle, googleLoading } = useGoogleAuth();
   const { t } = useLanguage();
   const params = useLocalSearchParams<{ shareId?: string }>();
@@ -126,6 +126,10 @@ export default function LoginScreen() {
   const handleSso = (provider: string) => {
     if (provider === 'Google') {
       signInWithGoogle();
+      return;
+    }
+    if (provider === 'Apple') {
+      void signInWithApple();
       return;
     }
     Alert.alert(`${provider} Sign-In`, `Connecting to ${provider} authentication...`);
@@ -287,6 +291,25 @@ export default function LoginScreen() {
                 <Text style={styles.dividerText}>{t('orContinueWith')}</Text>
                 <View style={styles.dividerLine} />
               </View>
+
+              {/* Sign in with Apple (iOS Only — App Store Guideline 4.8) */}
+              {Platform.OS === 'ios' ? (
+                <TouchableOpacity
+                  onPress={() => handleSso('Apple')}
+                  disabled={appleLoading || googleLoading}
+                  style={styles.appleBtn}
+                  activeOpacity={0.85}
+                >
+                  {appleLoading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-apple" size={18} color="#FFFFFF" />
+                      <Text style={styles.appleBtnText}>Continue with Apple</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ) : null}
 
               {/* Social / SSO Buttons */}
               <View style={styles.ssoRow}>
@@ -533,6 +556,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     width: '100%',
     gap: 10,
+  },
+  appleBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#000000',
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  appleBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   googleBtn: {
     flex: 1,

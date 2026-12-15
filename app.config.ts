@@ -174,6 +174,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         iosUrlScheme: googleIosReversedScheme,
       },
     ],
+    'expo-apple-authentication',
     [
       'expo-build-properties',
       {
@@ -203,6 +204,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...baseExpo.ios,
       bundleIdentifier: `${baseBundleId}${envCfg.bundleSuffix}`,
       buildNumber: iosBuildNumber,
+      usesAppleSignIn: true,
     },
     android: {
       ...baseExpo.android,

@@ -39,6 +39,19 @@ function getNativeGoogleSignin():
   }
 }
 
+function getNativeAppleAuth():
+  | typeof import('expo-apple-authentication')
+  | null {
+  if (Platform.OS !== 'ios') return null;
+  if (!requireOptionalNativeModule('ExpoAppleAuthentication')) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-apple-authentication') as typeof import('expo-apple-authentication');
+  } catch {
+    return null;
+  }
+}
+
 export interface AuthUser {
   id?: string;
   _id?: string;
@@ -115,6 +128,8 @@ interface AuthContextValue {
   ) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   googleLoading: boolean;
+  signInWithApple: () => Promise<void>;
+  appleLoading: boolean;
   logout: () => void;
   updateLocalUser: (patch: Partial<AuthUser>) => void;
 }
@@ -166,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
   const wasAuthenticatedRef = useRef(false);
 
   useEffect(() => {
@@ -688,6 +704,92 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInWithApple = async () => {
+    if (Platform.OS !== 'ios') return;
+
+    const AppleAuth = getNativeAppleAuth();
+    if (!AppleAuth || !(await AppleAuth.isAvailableAsync().catch(() => false))) {
+      Alert.alert(
+        'Apple Sign-In',
+        'Sign in with Apple requires an updated iOS build with Apple Authentication enabled.'
+      );
+      return;
+    }
+
+    try {
+      setAppleLoading(true);
+      const credential = await AppleAuth.signInAsync({
+        requestedScopes: [
+          AppleAuth.AppleAuthenticationScope.FULL_NAME,
+          AppleAuth.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      if (!credential.identityToken) {
+        Alert.alert('Apple Sign-In', 'No identity token returned by Apple.');
+        return;
+      }
+
+      clearAuthToken();
+      setUser(null);
+      setIsAuthenticated(false);
+
+      const { data } = await apiClient.post<AuthResponse>('/auth/apple', {
+        identityToken: credential.identityToken,
+        fullName: credential.fullName,
+        email: credential.email || undefined,
+        user: credential.user,
+      });
+
+      const result = extractAuthResult(data, credential.email || undefined);
+      if (result.token) {
+        setAuthToken(result.token);
+      }
+
+      const given = credential.fullName?.givenName?.trim() || '';
+      const family = credential.fullName?.familyName?.trim() || '';
+      const fallbackAppleName = [given, family].filter(Boolean).join(' ').trim();
+
+      const resolvedUser: AuthUser | null = result.user
+        ? {
+            ...result.user,
+            name: result.user.name || fallbackAppleName || 'Apple User',
+            email: result.user.email || credential.email || '',
+          }
+        : {
+            name: fallbackAppleName || credential.email?.split('@')[0] || 'Apple User',
+            email: credential.email || '',
+          };
+
+      if (resolvedUser) {
+        setUser(resolvedUser);
+        void setStoredUser(resolvedUser);
+      }
+      setIsAuthenticated(true);
+
+      const pendingShareId = await getStoredPendingShareId();
+      if (pendingShareId) {
+        router.replace({ pathname: '/', params: { shareId: pendingShareId } });
+      } else {
+        router.replace({ pathname: '/', params: { newChat: String(Date.now()) } });
+      }
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'ERR_REQUEST_CANCELED' || code === 'ERR_CANCELED') {
+        return;
+      }
+      const msg =
+        err instanceof Error ? err.message : 'Apple Sign-In failed. Please try again.';
+      console.warn('[NativeAppleAuth] Sign-In failed:', msg, err);
+      Alert.alert('Apple Sign-In Error', msg);
+    } finally {
+      setAppleLoading(false);
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -703,6 +805,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         googleLogin,
         signInWithGoogle,
         googleLoading,
+        signInWithApple,
+        appleLoading,
         logout,
         updateLocalUser,
       }}

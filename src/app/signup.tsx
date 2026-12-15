@@ -47,7 +47,7 @@ const ROLE_OPTIONS: Array<{ value: string; labelKey: keyof import('../constants/
  * gender selector, role picker modal, password validation hint, and SSO options.
  */
 export default function SignupScreen() {
-  const { signup, verifyEmailOtp, resendEmailOtp } = useAuth();
+  const { signup, verifyEmailOtp, resendEmailOtp, signInWithApple, appleLoading } = useAuth();
   const { signInWithGoogle, googleLoading } = useGoogleAuth();
   const { t } = useLanguage();
   const params = useLocalSearchParams<{ shareId?: string }>();
@@ -179,6 +179,10 @@ export default function SignupScreen() {
   const handleSso = (provider: string) => {
     if (provider === 'Google') {
       signInWithGoogle();
+      return;
+    }
+    if (provider === 'Apple') {
+      void signInWithApple();
       return;
     }
     Alert.alert(`${provider} Sign-Up`, `Connecting to ${provider}...`);
@@ -476,6 +480,25 @@ export default function SignupScreen() {
                 <Text style={styles.dividerText}>{t('orContinueWith')}</Text>
                 <View style={styles.dividerLine} />
               </View>
+
+              {/* Sign in with Apple (iOS Only — App Store Guideline 4.8) */}
+              {Platform.OS === 'ios' ? (
+                <TouchableOpacity
+                  onPress={() => handleSso('Apple')}
+                  disabled={appleLoading || googleLoading}
+                  style={styles.appleBtn}
+                  activeOpacity={0.85}
+                >
+                  {appleLoading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-apple" size={18} color="#FFFFFF" />
+                      <Text style={styles.appleBtnText}>Continue with Apple</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ) : null}
 
               {/* SSO Buttons */}
               <View style={styles.ssoRow}>
@@ -818,6 +841,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     width: '100%',
     gap: 10,
+  },
+  appleBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#000000',
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginBottom: 10,
+  },
+  appleBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   googleBtn: {
     flex: 1,
