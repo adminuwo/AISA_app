@@ -338,7 +338,11 @@ export function LiveVoiceModal({
           onQuotaBlocked?.('guest');
           return;
         }
-        if (/FREE_CHAT_LIMIT_REACHED|15 free|upgrade your plan/i.test(msg)) {
+        if (
+          /FREE_CHAT_LIMIT_REACHED|DAILY_FUP_LIMIT_REACHED|VOICE_QUOTA_EXCEEDED|voice minutes|voice quota|upgrade your plan|Upgrade to AISA/i.test(
+            msg
+          )
+        ) {
           stopAllAudioAndRecognition();
           onClose();
           onQuotaBlocked?.('free');

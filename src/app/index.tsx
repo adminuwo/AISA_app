@@ -1332,12 +1332,15 @@ export default function ChatScreen() {
         requireLoginPrompt('continue chatting with AISA™');
         return;
       }
-      if (/FREE_CHAT_LIMIT_REACHED|FREE_MEDIA_LIMIT_REACHED|upgrade your plan/i.test(errText)) {
+      if (
+        /FREE_CHAT_LIMIT_REACHED|DAILY_FUP_LIMIT_REACHED|FREE_MEDIA_LIMIT_REACHED|MONTHLY_UPLOAD_LIMIT_REACHED|VOICE_QUOTA_EXCEEDED|upgrade your plan|Upgrade to AISA/i.test(
+          errText
+        )
+      ) {
         Alert.alert(
-          'Free Limit Reached',
-          errText.includes('MEDIA')
-            ? 'You have reached your 4 free media upload limit. Please upgrade your plan to continue.'
-            : 'You have reached your 15 free chat limit. Please upgrade your plan to continue.',
+          'Plan Limit Reached',
+          errText ||
+            'You have reached your current plan limit. Upgrade to AISA™ Plus (₹99/mo) to continue.',
           [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Upgrade Plan', onPress: () => router.push('/plans') },
@@ -2308,8 +2311,8 @@ export default function ChatScreen() {
                 return;
               }
               Alert.alert(
-                'Free Limit Reached',
-                'You have reached your 15 free chat limit. Please upgrade your plan to continue.',
+                'Plan Limit Reached',
+                'You have used your current chat or voice allowance. Upgrade to AISA™ Plus (₹99/mo) or add a ₹49 Voice Top-Up to continue.',
                 [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Upgrade Plan', onPress: () => router.push('/plans') },

@@ -219,6 +219,7 @@ export default function ProfileScreen() {
           voiceId: v.id,
           rate: voicePref.rate || 1.0,
           pitch: voicePref.pitch || 1.0,
+          preview: true,
         }
       );
       if (previewSeqRef.current !== seq) return;

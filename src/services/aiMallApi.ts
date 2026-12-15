@@ -631,13 +631,20 @@ export const voiceApi = {
   async synthesizeSpeechDataUri(
     text: string,
     languageCode = 'en-IN',
-    options?: { voiceId?: string; rate?: number; pitch?: number; gender?: 'FEMALE' | 'MALE' }
+    options?: {
+      voiceId?: string;
+      rate?: number;
+      pitch?: number;
+      gender?: 'FEMALE' | 'MALE';
+      preview?: boolean;
+    }
   ): Promise<string> {
     const trimmed = text.slice(0, 2500).trim();
     const voiceId = (options?.voiceId || '').trim().toLowerCase();
     const rate = options?.rate ?? 1.0;
     const pitch = options?.pitch ?? 1.0;
     const gender = options?.gender ?? 'FEMALE';
+    const preview = Boolean(options?.preview);
     const cacheKey = `${trimmed}|${languageCode}|${voiceId}|${rate}|${pitch}|${gender}`;
     const cached = mobileTtsCache.get(cacheKey);
     if (cached) return cached;
@@ -654,6 +661,7 @@ export const voiceApi = {
         text: trimmed,
         languageCode,
         ...(voiceId ? { voiceId } : {}),
+        ...(preview ? { preview: true } : {}),
         gender,
         rate,
         pitch,
@@ -662,7 +670,16 @@ export const voiceApi = {
     });
 
     if (!res.ok) {
-      throw new Error(`TTS failed (HTTP ${res.status})`);
+      let errMsg = `TTS failed (HTTP ${res.status})`;
+      try {
+        const errJson = (await res.json()) as { error?: string; message?: string };
+        if (errJson?.error || errJson?.message) {
+          errMsg = errJson.error || errJson.message || errMsg;
+        }
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new Error(errMsg);
     }
 
     const json = (await res.json()) as { audioBase64?: string; mimeType?: string };
