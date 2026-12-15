@@ -631,13 +631,20 @@ export const voiceApi = {
   async synthesizeSpeechDataUri(
     text: string,
     languageCode = 'en-IN',
-    options?: { voiceId?: string; rate?: number; pitch?: number; gender?: 'FEMALE' | 'MALE' }
+    options?: {
+      voiceId?: string;
+      rate?: number;
+      pitch?: number;
+      gender?: 'FEMALE' | 'MALE';
+      preview?: boolean;
+    }
   ): Promise<string> {
     const trimmed = text.slice(0, 2500).trim();
     const voiceId = (options?.voiceId || '').trim().toLowerCase();
     const rate = options?.rate ?? 1.0;
     const pitch = options?.pitch ?? 1.0;
     const gender = options?.gender ?? 'FEMALE';
+    const preview = Boolean(options?.preview);
     const cacheKey = `${trimmed}|${languageCode}|${voiceId}|${rate}|${pitch}|${gender}`;
     const cached = mobileTtsCache.get(cacheKey);
     if (cached) return cached;
@@ -654,6 +661,7 @@ export const voiceApi = {
         text: trimmed,
         languageCode,
         ...(voiceId ? { voiceId } : {}),
+        ...(preview ? { preview: true } : {}),
         gender,
         rate,
         pitch,
@@ -662,7 +670,16 @@ export const voiceApi = {
     });
 
     if (!res.ok) {
-      throw new Error(`TTS failed (HTTP ${res.status})`);
+      let errMsg = `TTS failed (HTTP ${res.status})`;
+      try {
+        const errJson = (await res.json()) as { error?: string; message?: string };
+        if (errJson?.error || errJson?.message) {
+          errMsg = errJson.error || errJson.message || errMsg;
+        }
+      } catch {
+        // Ignore non-JSON error body
+      }
+      throw new Error(errMsg);
     }
 
     const json = (await res.json()) as { audioBase64?: string; mimeType?: string };
@@ -676,6 +693,65 @@ export const voiceApi = {
       if (oldest) mobileTtsCache.delete(oldest);
     }
     return dataUri;
+  },
+  async converse(payload: {
+    text?: string;
+    audioBase64?: string;
+    mimeType?: string;
+    fileName?: string;
+    sessionId?: string | null;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    language?: string;
+    languageCode?: string;
+    whisperLanguage?: string;
+    voiceId?: string;
+    rate?: number;
+    pitch?: number;
+  }): Promise<{
+    empty?: boolean;
+    sessionId?: string;
+    transcript: string;
+    reply: string;
+    userMessageId?: string;
+    messageId?: string;
+    audioDataUri?: string;
+    voice?: string;
+    voiceId?: string;
+    detectedScript?: string;
+    language?: string;
+  }> {
+    const { data } = await apiClient.post<{
+      empty?: boolean;
+      sessionId?: string;
+      transcript?: string;
+      reply?: string;
+      userMessageId?: string;
+      messageId?: string;
+      audioBase64?: string;
+      mimeType?: string;
+      voice?: string;
+      voiceId?: string;
+      detectedScript?: string;
+      language?: string;
+    }>('/voice/converse', payload);
+
+    const audioDataUri = data.audioBase64
+      ? `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`
+      : undefined;
+
+    return {
+      empty: Boolean(data.empty),
+      sessionId: data.sessionId,
+      transcript: String(data.transcript || '').trim(),
+      reply: String(data.reply || '').trim(),
+      userMessageId: data.userMessageId,
+      messageId: data.messageId,
+      audioDataUri,
+      voice: data.voice,
+      voiceId: data.voiceId,
+      detectedScript: data.detectedScript,
+      language: data.language,
+    };
   },
 };
 

@@ -45,6 +45,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role?: string;
+  plan?: string;
   avatar?: string;
   personalizations?: {
     saveHistory?: boolean;
@@ -58,6 +59,7 @@ interface AuthResponse {
   name?: string;
   email?: string;
   role?: string;
+  plan?: string;
   avatar?: string;
   personalizations?: AuthUser['personalizations'];
   token?: string;
@@ -71,6 +73,7 @@ interface AuthResponse {
     name?: string;
     email?: string;
     role?: string;
+    plan?: string;
     avatar?: string;
     personalizations?: AuthUser['personalizations'];
     token?: string;
@@ -145,6 +148,7 @@ function extractAuthResult(res: AuthResponse, fallbackEmail?: string) {
         name: resolvedName,
         email: rawUser.email || fallbackEmail || '',
         role: rawUser.role,
+        plan: rawUser.plan,
         avatar: resolveUserAvatarUrl(rawUser.avatar) ?? undefined,
         personalizations: rawUser.personalizations,
       }
