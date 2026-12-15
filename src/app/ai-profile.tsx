@@ -13,7 +13,7 @@ export default function AiProfileScreen() {
   const { language } = useLanguage();
   const { colors } = useTheme();
   const isHindi = language?.name === 'Hindi';
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   useEffect(() => {
     const sub = Keyboard.addListener('keyboardDidShow', () => {

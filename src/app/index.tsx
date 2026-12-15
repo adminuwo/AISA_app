@@ -1977,7 +1977,7 @@ export default function ChatScreen() {
                                     <TouchableOpacity
                                       key={sug}
                                       activeOpacity={0.8}
-                                      onPress={() => void handleSend(sug)}
+                                      onPress={() => void sendMessage(sug)}
                                       style={{
                                         borderWidth: 1,
                                         borderColor: colors.cardBorder,
