@@ -677,6 +677,65 @@ export const voiceApi = {
     }
     return dataUri;
   },
+  async converse(payload: {
+    text?: string;
+    audioBase64?: string;
+    mimeType?: string;
+    fileName?: string;
+    sessionId?: string | null;
+    history?: { role: 'user' | 'assistant'; content: string }[];
+    language?: string;
+    languageCode?: string;
+    whisperLanguage?: string;
+    voiceId?: string;
+    rate?: number;
+    pitch?: number;
+  }): Promise<{
+    empty?: boolean;
+    sessionId?: string;
+    transcript: string;
+    reply: string;
+    userMessageId?: string;
+    messageId?: string;
+    audioDataUri?: string;
+    voice?: string;
+    voiceId?: string;
+    detectedScript?: string;
+    language?: string;
+  }> {
+    const { data } = await apiClient.post<{
+      empty?: boolean;
+      sessionId?: string;
+      transcript?: string;
+      reply?: string;
+      userMessageId?: string;
+      messageId?: string;
+      audioBase64?: string;
+      mimeType?: string;
+      voice?: string;
+      voiceId?: string;
+      detectedScript?: string;
+      language?: string;
+    }>('/voice/converse', payload);
+
+    const audioDataUri = data.audioBase64
+      ? `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`
+      : undefined;
+
+    return {
+      empty: Boolean(data.empty),
+      sessionId: data.sessionId,
+      transcript: String(data.transcript || '').trim(),
+      reply: String(data.reply || '').trim(),
+      userMessageId: data.userMessageId,
+      messageId: data.messageId,
+      audioDataUri,
+      voice: data.voice,
+      voiceId: data.voiceId,
+      detectedScript: data.detectedScript,
+      language: data.language,
+    };
+  },
 };
 
 export const imageApi = {

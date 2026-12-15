@@ -7,6 +7,7 @@ import {
   Clipboard,
   FlatList,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -88,6 +89,7 @@ import {
 } from '../services/secureStorage';
 import { getNotifications } from '../services/userWorkspaceApi';
 import { getNeuralVoiceById, getSpeechModule } from '../utils/voiceSettings';
+import { LiveVoiceModal } from '../components/LiveVoiceModal';
 
 interface ChatBranchVersion {
   id: string;
@@ -314,7 +316,7 @@ export default function ChatScreen() {
   const { width } = useWindowDimensions();
   const { user, isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
   const { colors } = useTheme();
-  const { language, languageCode, voicePref, t } = useLanguage();
+  const { language, languageCode, voicePref, setVoicePref, t } = useLanguage();
   const params = useLocalSearchParams<{
     initialPrompt?: string;
     sessionId?: string;
@@ -356,6 +358,7 @@ export default function ChatScreen() {
   const ttsStatus = useAudioPlayerStatus(ttsPlayer);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [synthesizingMessageId, setSynthesizingMessageId] = useState<string | null>(null);
+  const [liveVoiceOpen, setLiveVoiceOpen] = useState(false);
   const ttsSessionSeqRef = useRef(0);
   const webTtsAudioRef = useRef<HTMLAudioElement | null>(null);
   const isRecordingRef = useRef(false);
@@ -2230,26 +2233,91 @@ export default function ChatScreen() {
                 )}
               </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={() => sendMessage()}
-                disabled={!canSend}
-                style={styles.inputIconBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Send message"
-              >
-                {sending ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : (
-                  <Ionicons
-                    name="paper-plane-outline"
-                    size={20}
-                    color={canSend ? colors.primary : colors.textSubtle}
-                  />
-                )}
-              </TouchableOpacity>
+              {Platform.OS !== 'web' && !canSend ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!requireLoginPrompt('use live voice conversation')) return;
+                    stopLiveVoiceCapture();
+                    stopTtsPlayback();
+                    Keyboard.dismiss();
+                    setLiveVoiceOpen(true);
+                  }}
+                  activeOpacity={0.85}
+                  style={styles.inputIconBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Start live voice conversation"
+                >
+                  <LinearGradient
+                    colors={[colors.primary, '#7C3AED']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="pulse" size={18} color="#FFFFFF" />
+                  </LinearGradient>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => sendMessage()}
+                  disabled={!canSend}
+                  style={styles.inputIconBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Send message"
+                >
+                  {sending ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Ionicons
+                      name="paper-plane-outline"
+                      size={20}
+                      color={canSend ? colors.primary : colors.textSubtle}
+                    />
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </KeyboardAvoidingView>
+
+        {/* Mobile-Only ChatGPT-Style Live Speech-to-Speech Modal */}
+        {Platform.OS !== 'web' ? (
+          <LiveVoiceModal
+            visible={liveVoiceOpen}
+            onClose={() => setLiveVoiceOpen(false)}
+            sessionId={activeSessionId}
+            history={messages.slice(-24).map((m) => ({ role: m.role, content: m.text }))}
+            language={language}
+            voicePref={voicePref}
+            onUpdateVoicePref={(patch) => setVoicePref(patch)}
+            onTurnCompleted={({ sessionId: nextSid, userMessage, assistantMessage }) => {
+              if (nextSid && nextSid !== activeSessionId) {
+                setActiveSessionId(nextSid);
+                void loadSessions();
+              }
+              setMessages((prev) => [...prev, userMessage, assistantMessage]);
+            }}
+            onQuotaBlocked={(kind) => {
+              if (kind === 'guest') {
+                requireLoginPrompt('continue chatting with AISA™');
+                return;
+              }
+              Alert.alert(
+                'Free Limit Reached',
+                'You have reached your 15 free chat limit. Please upgrade your plan to continue.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Upgrade Plan', onPress: () => router.push('/plans') },
+                ]
+              );
+            }}
+          />
+        ) : null}
 
         {/* Shared Chat Account Creation Gate Modal */}
         <Modal
