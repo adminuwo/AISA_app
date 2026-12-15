@@ -178,9 +178,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-build-properties',
       {
         android: {
-          compileSdkVersion: 36,
-          targetSdkVersion: 36,
-          buildToolsVersion: '36.0.0',
           minSdkVersion: 24,
           enableMinifyInReleaseBuilds: false,
           enableShrinkResourcesInReleaseBuilds: false,
