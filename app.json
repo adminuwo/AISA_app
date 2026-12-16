@@ -18,7 +18,7 @@
         "NSMicrophoneUsageDescription": "AISA needs access to your microphone to record voice commands and dictate questions to the AI assistant.",
         "NSSpeechRecognitionUsageDescription": "AISA needs access to speech recognition to transcribe your spoken voice commands into text for AI chat queries.",
         "NSPhotoLibraryUsageDescription": "AISA needs access to your photo library to select and upload profile pictures or images of documents for AI analysis.",
-        "NSPhotoLibraryAddUsageDescription": "AISA needs access to your photo library to save AI-generated images directly to your Photos app.",
+        "NSPhotoLibraryAddUsageDescription": "AISA needs access to your photo library to save images and media from your chats directly to your Photos app.",
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleURLTypes": [
           {
