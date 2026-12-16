@@ -421,7 +421,7 @@ export default function PlansScreen() {
             style={[styles.backBtn, { backgroundColor: colors.backBtnBg }]}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"
-            accessibilityLabel={t('paymentHistory') || 'Payment History'}
+            accessibilityLabel="Payment History"
           >
             <Ionicons name="receipt-outline" size={20} color={colors.textDark} />
           </TouchableOpacity>
@@ -905,7 +905,7 @@ export default function PlansScreen() {
                 }}
               >
                 <Text style={[styles.historyTitle, { color: colors.textDark, marginBottom: 0 }]}>
-                  {t('paymentHistory') || 'Payment History'}
+                  Payment History
                 </Text>
                 <TouchableOpacity
                   onPress={() => setHistoryModalVisible(false)}
@@ -925,7 +925,7 @@ export default function PlansScreen() {
                     paddingVertical: 24,
                   }}
                 >
-                  {t('noPaymentsYet') || 'No payment history yet.'}
+                  No payment history yet.
                 </Text>
               ) : (
                 <ScrollView showsVerticalScrollIndicator={false}>

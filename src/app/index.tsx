@@ -1388,17 +1388,25 @@ export default function ChatScreen() {
           if (!targetId) {
             const list = await getChatSessions();
             if (list?.length) {
-              targetId = list[0]._id || list[0].id || null;
+              targetId = list[0].sessionId || list[0]._id || list[0].id || null;
               if (targetId) setActiveSessionId(targetId);
             }
           }
           if (targetId) {
             for (let attempt = 0; attempt < 6; attempt++) {
-              const latest = await getChatSession(targetId);
-              const msgs = latest?.messages || [];
-              const lastMsg = msgs[msgs.length - 1];
-              if (msgs.length > 0 && lastMsg?.role === 'assistant') {
-                setMessages(msgs);
+              const latest = await getChatSessionMessages(targetId);
+              const rawMsgs = latest?.messages || [];
+              const lastMsg = rawMsgs[rawMsgs.length - 1];
+              const lastRole = String(lastMsg?.role || '');
+              if (rawMsgs.length > 0 && (lastRole === 'assistant' || lastRole === 'model')) {
+                setMessages(
+                  rawMsgs.map((m, idx) => ({
+                    id: m._id || m.id || `msg-${idx}-${Date.now()}`,
+                    backendId: m._id || m.id,
+                    role: m.role === 'user' ? 'user' : 'assistant',
+                    text: m.content || m.text || m.message || '',
+                  }))
+                );
                 return;
               }
               await new Promise((r) => setTimeout(r, 2500));

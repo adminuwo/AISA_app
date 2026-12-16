@@ -79,6 +79,7 @@ const PALETTES: Record<AppThemeName, ThemePalette> = {
 
 interface ThemeContextValue {
   themeName: AppThemeName;
+  isDark: boolean;
   colors: ThemePalette;
   setThemeName: (next: AppThemeName) => void;
 }
@@ -128,6 +129,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider
       value={{
         themeName,
+        isDark: PALETTES[themeName].isDark,
         colors: PALETTES[themeName],
         setThemeName,
       }}
@@ -142,6 +144,7 @@ export function useTheme() {
   if (!ctx) {
     return {
       themeName: 'Light' as AppThemeName,
+      isDark: false,
       colors: PALETTES.Light,
       setThemeName: () => {},
     };
