@@ -146,7 +146,7 @@ function resolveAppleSku(
   itemId: 'plus' | 'pro' | 'voice_topup_30',
   cycle: BillingCycle
 ): AppleProductSku {
-  if (itemId === 'voice_topup_30') return 'aisa_voice_topup_30';
+  if (itemId === 'voice_topup_30') return 'aisa_voice_topup';
   if (itemId === 'plus') return cycle === 'yearly' ? 'aisa_creator_yearly' : 'aisa_creator';
   return cycle === 'yearly' ? 'aisa_startup_yearly' : 'Aisa_Startup';
 }
@@ -782,8 +782,8 @@ export default function PlansScreen() {
                     {billingData?.voiceTopup?.name || 'Voice Top-Up (+30 Mins)'}
                   </Text>
                   <Text style={[styles.planPrice, { color: colors.primaryText }]}>
-                    {isIOS && applePrices.aisa_voice_topup_30
-                      ? `${applePrices.aisa_voice_topup_30} · Never Expires`
+                    {isIOS && applePrices.aisa_voice_topup
+                      ? `${applePrices.aisa_voice_topup} · Never Expires`
                       : `₹${billingData?.voiceTopup?.priceInr || 49} · One-Time (Never Expires)`}
                   </Text>
                   {!isIOS ? (
@@ -820,8 +820,8 @@ export default function PlansScreen() {
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.ctaText}>
-                    {isIOS && applePrices.aisa_voice_topup_30
-                      ? `Buy +30 Voice Mins — ${applePrices.aisa_voice_topup_30}`
+                    {isIOS && applePrices.aisa_voice_topup
+                      ? `Buy +30 Voice Mins — ${applePrices.aisa_voice_topup}`
                       : `Buy +30 Voice Mins — ₹${formatInr(
                           withGstTotal(
                             billingData?.voiceTopup?.priceInr || 49,

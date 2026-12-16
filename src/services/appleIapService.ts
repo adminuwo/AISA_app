@@ -11,7 +11,7 @@ export const APPLE_SUBSCRIPTION_SKUS = [
   'aisa_startup_yearly',
 ] as const;
 
-export const APPLE_CONSUMABLE_SKUS = ['aisa_voice_topup_30'] as const;
+export const APPLE_CONSUMABLE_SKUS = ['aisa_voice_topup'] as const;
 
 export const APPLE_ALL_SKUS = [
   ...APPLE_SUBSCRIPTION_SKUS,
@@ -259,7 +259,7 @@ export async function restoreApplePurchases(): Promise<{
       await iap
         .finishTransaction({
           purchase,
-          isConsumable: productId === 'aisa_voice_topup_30',
+          isConsumable: productId === 'aisa_voice_topup',
         })
         .catch(() => {});
       restoredCount += 1;
