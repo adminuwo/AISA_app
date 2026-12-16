@@ -18,7 +18,6 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AisaLogo } from '../components/AisaLogo';
 import { AppTextInput as TextInput } from '../components/AppTextInput';
 import { GoogleLogo } from '../components/GoogleLogo';
-import { AppleLogo } from '../components/AppleLogo';
 import { LegalPoliciesModal, LegalTab } from '../components/LegalPoliciesModal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -527,15 +526,6 @@ export default function SignupScreen() {
                     <Ionicons name="flash" size={12} color="#EAB308" />
                   </View>
                   <Text style={styles.uwoText}>UWO SSO</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => handleSso('Apple')}
-                  style={styles.googleBtn}
-                  activeOpacity={0.82}
-                >
-                  <AppleLogo size={17} color="#0F172A" />
-                  <Text style={styles.googleText}>Apple</Text>
                 </TouchableOpacity>
               </View>
 
