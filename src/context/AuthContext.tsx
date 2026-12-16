@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { router } from 'expo-router';
@@ -479,7 +479,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateLocalUser = (patch: Partial<AuthUser>) => {
+  const updateLocalUser = useCallback((patch: Partial<AuthUser>) => {
     setUser((prev) => {
       const next = prev
         ? { ...prev, ...patch }
@@ -487,7 +487,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void setStoredUser(next);
       return next;
     });
-  };
+  }, []);
 
   const configureNativeGoogle = () => {
     const nativeGoogle = getNativeGoogleSignin();
