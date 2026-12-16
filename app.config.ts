@@ -25,22 +25,19 @@ const ENV_SETTINGS: Record<
   development: {
     nameSuffix: ' (Dev)',
     bundleSuffix: '',
-    defaultApiUrl:
-      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
+    defaultApiUrl: 'https://api.aisa24.com/api',
     enableDebugLogs: true,
   },
   preview: {
     nameSuffix: ' (Preview)',
     bundleSuffix: '',
-    defaultApiUrl:
-      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
+    defaultApiUrl: 'https://api.aisa24.com/api',
     enableDebugLogs: true,
   },
   production: {
     nameSuffix: '',
     bundleSuffix: '',
-    defaultApiUrl:
-      'https://aisa24-backend.prouddune-b42384ed.centralindia.azurecontainerapps.io/api',
+    defaultApiUrl: 'https://api.aisa24.com/api',
     enableDebugLogs: false,
   },
 };
@@ -254,6 +251,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
               scheme: 'https',
               host: 'aimall24.com',
               pathPrefix: '/chat/shared',
+            },
+            {
+              scheme: 'https',
+              host: 'api.aisa24.com',
+              pathPrefix: '/api/chat/shared',
             },
             {
               scheme: 'https',
