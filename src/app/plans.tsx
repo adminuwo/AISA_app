@@ -147,8 +147,8 @@ function resolveAppleSku(
   cycle: BillingCycle
 ): AppleProductSku {
   if (itemId === 'voice_topup_30') return 'aisa_voice_topup_30';
-  if (itemId === 'plus') return cycle === 'yearly' ? 'aisa_plus_yearly' : 'aisa_plus_monthly';
-  return cycle === 'yearly' ? 'aisa_pro_yearly' : 'aisa_pro_monthly';
+  if (itemId === 'plus') return cycle === 'yearly' ? 'aisa_creator_yearly' : 'aisa_creator';
+  return cycle === 'yearly' ? 'aisa_startup_yearly' : 'Aisa_Startup';
 }
 
 /**

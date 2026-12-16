@@ -5,10 +5,10 @@ import {
 } from './billingApi';
 
 export const APPLE_SUBSCRIPTION_SKUS = [
-  'aisa_plus_monthly',
-  'aisa_plus_yearly',
-  'aisa_pro_monthly',
-  'aisa_pro_yearly',
+  'aisa_creator',
+  'aisa_creator_yearly',
+  'Aisa_Startup',
+  'aisa_startup_yearly',
 ] as const;
 
 export const APPLE_CONSUMABLE_SKUS = ['aisa_voice_topup_30'] as const;
