@@ -41,6 +41,7 @@ import { ClarifyingQuestionsCard } from '../components/ClarifyingQuestionsCard';
 import { ensureDeviceFolderPermission } from '../components/DeviceFolderPermissionModal';
 import { GoogleVoiceWave } from '../components/GoogleVoiceWave';
 import { LoginRequiredModal } from '../components/LoginRequiredModal';
+import { UploadAnalyzeModal } from '../components/UploadAnalyzeModal';
 import { MarkdownMessage } from '../components/MarkdownMessage';
 import { TranslationStrings } from '../constants/i18n';
 import { COLORS } from '../constants/theme';
@@ -313,6 +314,8 @@ let pendingGuestSessionId: string | null = null;
  * Main AI Mall Chat screen wired to live /api/chat sessions, messages,
  * rename/delete controls, and multimodal hooks.
  */
+let inFlightMobileChat: Promise<void> | null = null;
+
 export default function ChatScreen() {
   const { width } = useWindowDimensions();
   const { user, isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
@@ -335,7 +338,21 @@ export default function ChatScreen() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [attachment, setAttachment] = useState<AttachedItem | null>(null);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(Boolean(inFlightMobileChat));
+
+  useEffect(() => {
+    if (!inFlightMobileChat) return;
+    let cancelled = false;
+    setSending(true);
+    inFlightMobileChat.finally(() => {
+      if (!cancelled) {
+        setSending(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [isRecording, setIsRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -349,6 +366,7 @@ export default function ChatScreen() {
     selectedIndex: number;
   } | null>(null);
   const [loginPromptAction, setLoginPromptAction] = useState<string | null>(null);
+  const [uploadModalVisible, setUploadModalVisible] = useState(false);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [pendingShareGateId, setPendingShareGateId] = useState<string | null>(null);
   const [openingSharedChat, setOpeningSharedChat] = useState(false);
@@ -1349,15 +1367,59 @@ export default function ChatScreen() {
         );
         return;
       }
+      const isBgNetworkErr =
+        /UnknownHostException|Unable to resolve host|Network request failed|fetch failed/i.test(
+          errText
+        );
+      if (isBgNetworkErr) {
+        if (AppState.currentState !== 'active') {
+          await new Promise<void>((resolve) => {
+            const sub = AppState.addEventListener('change', (state) => {
+              if (state === 'active') {
+                sub.remove();
+                resolve();
+              }
+            });
+          });
+        }
+        await new Promise((r) => setTimeout(r, 600));
+        try {
+          let targetId = activeSessionId;
+          if (!targetId) {
+            const list = await getChatSessions();
+            if (list?.length) {
+              targetId = list[0]._id || list[0].id || null;
+              if (targetId) setActiveSessionId(targetId);
+            }
+          }
+          if (targetId) {
+            for (let attempt = 0; attempt < 6; attempt++) {
+              const latest = await getChatSession(targetId);
+              const msgs = latest?.messages || [];
+              const lastMsg = msgs[msgs.length - 1];
+              if (msgs.length > 0 && lastMsg?.role === 'assistant') {
+                setMessages(msgs);
+                return;
+              }
+              await new Promise((r) => setTimeout(r, 2500));
+            }
+          }
+        } catch {
+          // Fall through to friendly message
+        }
+      }
       setMessages((prev) => [
         ...prev,
         {
           id: `ai-err-${Date.now() + 1}`,
           role: 'assistant',
-          text: `Error: ${errText}`,
+          text: isBgNetworkErr
+            ? 'Connection was interrupted while the app was in the background. Please try again.'
+            : 'Something went wrong while generating a response. Please try again in a moment.',
         },
       ]);
     } finally {
+      inFlightMobileChat = null;
       if (activeAccountKeyRef.current === reqAccountKey) {
         setSending(false);
       }
@@ -1455,12 +1517,7 @@ export default function ChatScreen() {
 
   const handleAttachment = () => {
     if (!requireLoginPrompt('upload files for analysis')) return;
-    Alert.alert(t('uploadToAnalyze'), '', [
-      { text: t('takePhoto'), onPress: () => void pickPhoto('camera') },
-      { text: t('choosePhoto'), onPress: () => void pickPhoto('gallery') },
-      { text: t('uploadDocument'), onPress: () => void pickDocument() },
-      { text: t('cancel'), style: 'cancel' },
-    ]);
+    setUploadModalVisible(true);
   };
 
   const runLiveTranscriptionPass = useCallback(async () => {
@@ -2472,6 +2529,14 @@ export default function ChatScreen() {
         </Modal>
 
         {/* Chat Sessions History Modal */}
+        <UploadAnalyzeModal
+          visible={uploadModalVisible}
+          onClose={() => setUploadModalVisible(false)}
+          onTakePhoto={() => void pickPhoto('camera')}
+          onChoosePhoto={() => void pickPhoto('gallery')}
+          onUploadDocument={() => void pickDocument()}
+        />
+
         <LoginRequiredModal
           visible={Boolean(loginPromptAction)}
           actionLabel={loginPromptAction || 'continue'}

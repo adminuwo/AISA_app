@@ -95,6 +95,7 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [visibleRecentCount, setVisibleRecentCount] = useState(15);
   const [hasChatLockPin, setHasChatLockPin] = useState(false);
   const [lockedSectionExpanded, setLockedSectionExpanded] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
@@ -693,7 +694,43 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
               )}
             </ScrollView>
           )
-        ) : activeSessions.length === 0 && !loadingHistory ? (
+        ) : loadingHistory ? (
+          <View style={styles.historyList}>
+            {Array.from({ length: 7 }).map((_, i) => (
+              <View
+                key={`skel-${i}`}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 11,
+                  borderRadius: 12,
+                  backgroundColor: colors.cardBg,
+                }}
+              >
+                <View
+                  style={{
+                    width: 14,
+                    height: 14,
+                    borderRadius: 7,
+                    backgroundColor: colors.borderLight,
+                    opacity: 0.7,
+                  }}
+                />
+                <View
+                  style={{
+                    height: 12,
+                    borderRadius: 6,
+                    width: `${60 + ((i * 13) % 28)}%`,
+                    backgroundColor: colors.borderLight,
+                    opacity: 0.7,
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+        ) : activeSessions.length === 0 ? (
           <Text style={[styles.historyEmpty, { color: colors.textMuted }]}>
             {t('noSavedChats')}
           </Text>
@@ -701,6 +738,16 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.historyList}
+            scrollEventThrottle={16}
+            onScroll={({ nativeEvent }) => {
+              const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
+              if (
+                layoutMeasurement.height + contentOffset.y >= contentSize.height - 40 &&
+                recentSessions.length > visibleRecentCount
+              ) {
+                setVisibleRecentCount((c) => c + 15);
+              }
+            }}
           >
             {lockedSessions.length > 0 ? (
               <View style={styles.sectionBlock}>
@@ -812,7 +859,7 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
                     {t('recents')}
                   </Text>
                 ) : null}
-                {recentSessions.map((item, idx) =>
+                {recentSessions.slice(0, visibleRecentCount).map((item, idx) =>
                   renderSessionRow(item, idx, { prefix: 'sess' })
                 )}
               </View>

@@ -138,6 +138,7 @@ export function LiveVoiceModal({
 
   const player = useAudioPlayer(null);
   const playerStatus = useAudioPlayerStatus(player);
+  const chimePlayer = useAudioPlayer(require('../../assets/sounds/voice_chime.mp3'));
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   // Smooth glowing orb animations
@@ -371,6 +372,12 @@ export function LiveVoiceModal({
   );
 
   const startListening = useCallback(async () => {
+    try {
+      chimePlayer.seekTo(0);
+      chimePlayer.play();
+    } catch {
+      // Ignore chime playback errors
+    }
     if (!visibleRef.current || mutedRef.current) return;
     clearTimers();
     latestTranscriptRef.current = '';

@@ -385,13 +385,15 @@ export function OnboardingModal() {
                   <Text style={[styles.backText, { color: colors.textDark }]}>Back</Text>
                 </TouchableOpacity>
               )}
-              <TouchableOpacity
-                disabled={saving}
-                onPress={() => void handleSave(true)}
-                style={styles.skipBtn}
-              >
-                <Text style={[styles.skipText, { color: colors.textMuted }]}>Skip</Text>
-              </TouchableOpacity>
+              {step === 1 && (
+                <TouchableOpacity
+                  disabled={saving}
+                  onPress={() => void handleSave(true)}
+                  style={styles.skipBtn}
+                >
+                  <Text style={[styles.skipText, { color: colors.textMuted }]}>Skip</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {step < 3 ? (

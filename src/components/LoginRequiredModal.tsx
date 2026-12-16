@@ -32,7 +32,7 @@ export function LoginRequiredModal({
   onClose,
   onSignIn,
 }: LoginRequiredModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { t } = useLanguage();
   const pathname = usePathname();
   const isMarketplace = pathname === '/marketplace';
@@ -47,9 +47,23 @@ export function LoginRequiredModal({
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <LinearGradient
-          colors={colors.modalGradient}
+          colors={
+            isDark
+              ? ['rgba(30, 24, 58, 0.88)', 'rgba(20, 16, 42, 0.82)', 'rgba(34, 24, 68, 0.88)']
+              : ['rgba(255, 255, 255, 0.90)', 'rgba(245, 243, 255, 0.82)', 'rgba(237, 233, 254, 0.88)']
+          }
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           locations={[0, 0.5, 1]}
-          style={[styles.card, { borderColor: colors.suggestionBorder }]}
+          style={[
+            styles.card,
+            {
+              borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : 'rgba(255, 255, 255, 0.78)',
+              shadowColor: '#5B21B6',
+              shadowOpacity: isDark ? 0.45 : 0.22,
+              shadowRadius: 24,
+            },
+          ]}
         >
               <TouchableOpacity
                 onPress={onClose}

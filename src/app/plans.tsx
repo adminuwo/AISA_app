@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -120,6 +123,9 @@ function formatVoiceMins(seconds: number): string {
  * Subscription & Plan screen showing Free, Plus (₹99) & Pro (₹299) with live usage & Razorpay checkout.
  */
 export default function PlansScreen() {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 680;
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
   const { user, isAuthenticated, updateLocalUser } = useAuth();
   const { colors } = useTheme();
   const { t } = useLanguage();
@@ -270,7 +276,15 @@ export default function PlansScreen() {
           <Text style={[styles.headerTitle, { color: colors.textDark }]}>
             {t('plansScreenTitle') || 'AISA™ Plans'}
           </Text>
-          <View style={styles.headerSpacer} />
+          <TouchableOpacity
+            onPress={() => setHistoryModalVisible(true)}
+            style={[styles.backBtn, { backgroundColor: colors.backBtnBg }]}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel={t('paymentHistory') || 'Payment History'}
+          >
+            <Ionicons name="receipt-outline" size={20} color={colors.textDark} />
+          </TouchableOpacity>
         </View>
 
         <ScrollView
@@ -378,8 +392,8 @@ export default function PlansScreen() {
                 ) : null}
               </View>
 
-              <View style={styles.meterList}>
-                <View style={styles.meterItem}>
+              <View style={[styles.meterList, isTablet && { flexDirection: 'row', gap: 16 }]}>
+                <View style={[styles.meterItem, isTablet && { flex: 1 }]}>
                   <View style={styles.meterRow}>
                     <Text style={[styles.meterLabel, { color: colors.textDark }]}>Daily Chats</Text>
                     <Text style={[styles.meterVal, { color: colors.textMuted }]}>
@@ -398,7 +412,7 @@ export default function PlansScreen() {
                   </View>
                 </View>
 
-                <View style={styles.meterItem}>
+                <View style={[styles.meterItem, isTablet && { flex: 1 }]}>
                   <View style={styles.meterRow}>
                     <Text style={[styles.meterLabel, { color: colors.textDark }]}>
                       Monthly Uploads
@@ -417,7 +431,7 @@ export default function PlansScreen() {
                   </View>
                 </View>
 
-                <View style={styles.meterItem}>
+                <View style={[styles.meterItem, isTablet && { flex: 1 }]}>
                   <View style={styles.meterRow}>
                     <Text style={[styles.meterLabel, { color: colors.textDark }]}>
                       Voice Pool Remaining
@@ -441,6 +455,7 @@ export default function PlansScreen() {
           ) : null}
 
           {/* 3 Plan Cards: Free, Plus (₹99), Pro (₹299) */}
+          <View style={isTablet ? { width: '100%', maxWidth: 520, alignSelf: 'center', gap: 14, marginBottom: 14 } : undefined}>
           {plans.map((plan) => {
             const isCurrent = activePlanId === plan.id;
             const isPopular = plan.id === 'plus';
@@ -459,6 +474,7 @@ export default function PlansScreen() {
                 key={plan.id}
                 style={[
                   styles.planCard,
+                  isTablet && { marginBottom: 0 },
                   {
                     backgroundColor: colors.cardBg,
                     borderColor: isPopular || isCurrent ? colors.primary : colors.cardBorder,
@@ -580,6 +596,7 @@ export default function PlansScreen() {
               </View>
             );
           })}
+          </View>
 
           {/* Optional Voice Top-Up Card (₹49 for +30 mins, Never Expires) */}
           <View
@@ -632,85 +649,144 @@ export default function PlansScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Payment History Card */}
-          {isAuthenticated && history.length > 0 ? (
-            <View
-              style={[
-                styles.usageCard,
-                { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-              ]}
-            >
-              <Text style={[styles.historyTitle, { color: colors.textDark }]}>
-                Payment History
-              </Text>
-              <View style={styles.historyList}>
-                {history.slice(0, 6).map((item, idx) => {
-                  const statusColor =
-                    item.status === 'paid'
-                      ? '#10B981'
-                      : item.status === 'refunded'
-                        ? '#D97706'
-                        : item.status === 'failed'
-                          ? '#EF4444'
-                          : colors.textMuted;
-                  const statusLabel =
-                    item.status === 'paid'
-                      ? 'PAID'
-                      : item.status === 'refunded'
-                        ? 'REFUNDED'
-                        : item.status === 'failed'
-                          ? 'FAILED'
-                          : 'PENDING';
-                  return (
-                    <View
-                      key={item.id}
-                      style={[
-                        styles.historyRow,
-                        idx > 0 && {
-                          borderTopWidth: StyleSheet.hairlineWidth,
-                          borderTopColor: colors.borderLight,
-                          paddingTop: 10,
-                        },
-                      ]}
-                    >
-                      <View style={styles.flex}>
-                        <Text
-                          style={[styles.historyItemName, { color: colors.textDark }]}
-                          numberOfLines={1}
-                        >
-                          {item.itemName || `AISA™ ${item.planId.toUpperCase()}`}
-                        </Text>
-                        <Text style={[styles.historyMeta, { color: colors.textMuted }]}>
-                          {item.invoiceNumber ? `${item.invoiceNumber} · ` : ''}
-                          {new Date(item.paidAt || item.createdAt).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </Text>
-                      </View>
-                      <View style={styles.historyRight}>
-                        <Text style={[styles.historyAmount, { color: colors.textDark }]}>
-                          ₹{item.amountInr.toLocaleString('en-IN')}
-                        </Text>
-                        <View style={[styles.badge, { backgroundColor: colors.pillBg }]}>
-                          <Text style={[styles.badgeText, { color: statusColor }]}>
-                            {statusLabel}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-
           <Text style={[styles.footnote, { color: colors.textMuted }]}>
             *Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). UPI,
             Cards &amp; NetBanking secured by Razorpay.
           </Text>
         </ScrollView>
+
+        {/* Responsive Payment History Modal */}
+        <Modal
+          visible={historyModalVisible}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setHistoryModalVisible(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(15, 10, 32, 0.5)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              paddingHorizontal: 18,
+            }}
+          >
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setHistoryModalVisible(false)}
+            />
+            <View
+              style={[
+                styles.usageCard,
+                {
+                  width: '100%',
+                  maxWidth: isTablet ? 520 : 380,
+                  maxHeight: '78%',
+                  backgroundColor: colors.cardBg,
+                  borderColor: colors.cardBorder,
+                  marginBottom: 0,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 12,
+                }}
+              >
+                <Text style={[styles.historyTitle, { color: colors.textDark, marginBottom: 0 }]}>
+                  {t('paymentHistory') || 'Payment History'}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setHistoryModalVisible(false)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={[styles.backBtn, { backgroundColor: colors.backBtnBg, width: 32, height: 32 }]}
+                >
+                  <Ionicons name="close" size={18} color={colors.textDark} />
+                </TouchableOpacity>
+              </View>
+
+              {!isAuthenticated || history.length === 0 ? (
+                <Text
+                  style={{
+                    color: colors.textMuted,
+                    fontSize: 13.5,
+                    textAlign: 'center',
+                    paddingVertical: 24,
+                  }}
+                >
+                  {t('noPaymentsYet') || 'No payment history yet.'}
+                </Text>
+              ) : (
+                <ScrollView showsVerticalScrollIndicator={false}>
+                  <View style={styles.historyList}>
+                    {history.map((item, idx) => {
+                      const statusColor =
+                        item.status === 'paid'
+                          ? '#10B981'
+                          : item.status === 'refunded'
+                            ? '#D97706'
+                            : item.status === 'failed'
+                              ? '#EF4444'
+                              : colors.textMuted;
+                      const statusLabel =
+                        item.status === 'paid'
+                          ? 'PAID'
+                          : item.status === 'refunded'
+                            ? 'REFUNDED'
+                            : item.status === 'failed'
+                              ? 'FAILED'
+                              : 'PENDING';
+                      return (
+                        <View
+                          key={item.id}
+                          style={[
+                            styles.historyRow,
+                            idx > 0 && {
+                              borderTopWidth: StyleSheet.hairlineWidth,
+                              borderTopColor: colors.borderLight,
+                              paddingTop: 10,
+                            },
+                          ]}
+                        >
+                          <View style={styles.flex}>
+                            <Text
+                              style={[styles.historyItemName, { color: colors.textDark }]}
+                              numberOfLines={1}
+                            >
+                              {item.itemName || `AISA™ ${item.planId.toUpperCase()}`}
+                            </Text>
+                            <Text style={[styles.historyMeta, { color: colors.textMuted }]}>
+                              {item.invoiceNumber ? `${item.invoiceNumber} · ` : ''}
+                              {new Date(item.paidAt || item.createdAt).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })}
+                            </Text>
+                          </View>
+                          <View style={styles.historyRight}>
+                            <Text style={[styles.historyAmount, { color: colors.textDark }]}>
+                              ₹{item.amountInr.toLocaleString('en-IN')}
+                            </Text>
+                            <View style={[styles.badge, { backgroundColor: colors.pillBg }]}>
+                              <Text style={[styles.badgeText, { color: statusColor }]}>
+                                {statusLabel}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              )}
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </LinearGradient>
   );

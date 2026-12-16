@@ -68,9 +68,11 @@ function mapCategoryLabel(rawCategory?: string): Exclude<MarketplaceCategory, 'A
 function AgentAvatar({
   uri,
   name,
+  size = 64,
 }: {
   uri: string | null;
   name: string;
+  size?: number;
 }) {
   const [failed, setFailed] = useState(false);
 
@@ -83,18 +85,22 @@ function AgentAvatar({
 
   if (isDefaultAisaSvg && localLogo) {
     return (
-      <View style={styles.logoBox}>
-        <Image source={localLogo} style={styles.logoImage} resizeMode="contain" />
-      </View>
+      <Image
+        source={localLogo}
+        style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }}
+        resizeMode="contain"
+      />
     );
   }
 
   if (!uri || failed) {
     if (localLogo) {
       return (
-        <View style={styles.logoBox}>
-          <Image source={localLogo} style={styles.logoImage} resizeMode="contain" />
-        </View>
+        <Image
+          source={localLogo}
+          style={{ width: size, height: size, borderRadius: Math.round(size * 0.24) }}
+          resizeMode="contain"
+        />
       );
     }
     const initials = name
@@ -336,6 +342,79 @@ export default function MarketplaceScreen() {
           <View style={styles.headerSpacer} />
         </View>
 
+        {/* Static Search + Category Pills above the scrollable agent list */}
+        <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, gap: 10 }}>
+          <View
+            style={[
+              styles.searchBox,
+              {
+                backgroundColor: colors.cardBg,
+                borderColor: colors.cardBorder,
+              },
+            ]}
+          >
+            <Ionicons name="search-outline" size={18} color={colors.textSubtle} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={(text) => {
+                if (!requireLoginPrompt('search marketplace agents')) return;
+                setSearchQuery(text);
+              }}
+              placeholder={t('searchAgentsPlaceholder')}
+              placeholderTextColor={colors.textSubtle}
+              style={[styles.searchInput, { color: colors.textDark }]}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={18} color={colors.textSubtle} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View>
+            <FlatList
+              ref={categoryListRef}
+              data={MARKETPLACE_CATEGORIES}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              {...categoryScrollProps}
+              keyExtractor={(item) => item}
+              contentContainerStyle={styles.categoryRow}
+              renderItem={({ item }) => {
+                const active = selectedCategory === item;
+                return (
+                  <TouchableOpacity
+                    onPress={() => setSelectedCategory(item)}
+                    style={[
+                      styles.categoryChip,
+                      !active && {
+                        backgroundColor: colors.cardBg,
+                        borderColor: colors.cardBorder,
+                      },
+                      active && styles.categoryChipActive,
+                    ]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryText,
+                        !active && { color: colors.textMuted },
+                        active && styles.categoryTextActive,
+                      ]}
+                    >
+                      {getCategoryLabel(item)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+            <HorizontalSlideBar
+              {...categorySlideBarProps}
+              style={{ marginBottom: 2 }}
+            />
+          </View>
+        </View>
+
         <FlatList
           key={`marketplace-cols-${numColumns}`}
           data={filteredAgents}
@@ -380,76 +459,6 @@ export default function MarketplaceScreen() {
                 </Text>
               </LinearGradient>
 
-              <View
-                style={[
-                  styles.searchBox,
-                  {
-                    backgroundColor: colors.cardBg,
-                    borderColor: colors.cardBorder,
-                  },
-                ]}
-              >
-                <Ionicons name="search-outline" size={18} color={colors.textSubtle} />
-                <TextInput
-                  value={searchQuery}
-                  onChangeText={(text) => {
-                    if (!requireLoginPrompt('search marketplace agents')) return;
-                    setSearchQuery(text);
-                  }}
-                  placeholder={t('searchAgentsPlaceholder')}
-                  placeholderTextColor={colors.textSubtle}
-                  style={[styles.searchInput, { color: colors.textDark }]}
-                />
-                {searchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => setSearchQuery('')}>
-                    <Ionicons name="close-circle" size={18} color={colors.textSubtle} />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <View>
-                <FlatList
-                  ref={categoryListRef}
-                  data={MARKETPLACE_CATEGORIES}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  {...categoryScrollProps}
-                  keyExtractor={(item) => item}
-                  contentContainerStyle={styles.categoryRow}
-                  renderItem={({ item }) => {
-                    const active = selectedCategory === item;
-                    return (
-                      <TouchableOpacity
-                        onPress={() => setSelectedCategory(item)}
-                        style={[
-                          styles.categoryChip,
-                          !active && {
-                            backgroundColor: colors.cardBg,
-                            borderColor: colors.cardBorder,
-                          },
-                          active && styles.categoryChipActive,
-                        ]}
-                        activeOpacity={0.8}
-                      >
-                        <Text
-                          style={[
-                            styles.categoryText,
-                            !active && { color: colors.textMuted },
-                            active && styles.categoryTextActive,
-                          ]}
-                        >
-                          {getCategoryLabel(item)}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  }}
-                />
-                <HorizontalSlideBar
-                  {...categorySlideBarProps}
-                  style={{ marginBottom: 6 }}
-                />
-              </View>
-
               {errorMsg && (
                 <TouchableOpacity
                   onPress={() => fetchAgents()}
@@ -491,8 +500,8 @@ export default function MarketplaceScreen() {
                   },
                 ]}
               >
-                <View style={styles.logoShadowWrap}>
-                  <AgentAvatar uri={item.resolvedAvatar} name={item.agentName} />
+                <View style={{ height: 68, alignItems: 'center', justifyContent: 'center', marginTop: 2, marginBottom: 8 }}>
+                  <AgentAvatar uri={item.resolvedAvatar} name={item.agentName} size={64} />
                 </View>
 
                 <Text
@@ -751,6 +760,8 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
+    height: 256,
+    justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
     padding: 14,
