@@ -11,6 +11,12 @@ export interface PlanCatalogItem {
   monthlyPriceInr: number;
   yearlyPriceInr: number;
   originalMonthlyPriceInr: number;
+  gstPercent?: number;
+  monthlyGstInr?: number;
+  monthlyTotalInr?: number;
+  yearlyGstInr?: number;
+  yearlyTotalInr?: number;
+  appleProductIds?: { monthly: string; yearly: string } | null;
   limits: {
     dailyChats: number;
     unlimitedLabel: boolean;
@@ -28,6 +34,9 @@ export interface VoiceTopupAddon {
   id: 'voice_topup_30';
   name: string;
   priceInr: number;
+  gstInr?: number;
+  totalInr?: number;
+  appleProductId?: string;
   bonusSeconds: number;
   description: string;
 }
@@ -64,6 +73,9 @@ export interface CreateOrderResponse {
   keyId: string;
   orderId: string;
   amount: number;
+  baseAmountInr?: number;
+  gstInr?: number;
+  gstPercent?: number;
   amountInr: number;
   currency: string;
   planId: string;
@@ -71,8 +83,17 @@ export interface CreateOrderResponse {
   billingCycle: 'monthly' | 'yearly' | 'one_time';
   name: string;
   description: string;
+  logoUrl?: string;
   prefill: { name: string; email: string };
   checkoutUrl: string;
+}
+
+export interface VerifyApplePurchaseResponse {
+  success: boolean;
+  alreadyPaid?: boolean;
+  plan: PlanId;
+  usageSummary: UsageSummary;
+  transactionId: string;
 }
 
 export interface PaymentHistoryItem {
@@ -116,5 +137,18 @@ export async function createRazorpayOrder(
     planId,
     billingCycle,
   });
+  return data;
+}
+
+export async function verifyApplePurchase(payload: {
+  receiptData: string;
+  productId: string;
+  transactionId?: string;
+  originalTransactionId?: string;
+}): Promise<VerifyApplePurchaseResponse> {
+  const { data } = await apiClient.post<VerifyApplePurchaseResponse>(
+    '/billing/verify-apple',
+    payload
+  );
   return data;
 }

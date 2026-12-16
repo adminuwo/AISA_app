@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,9 +18,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import {
+  RazorpayCheckoutModal,
+  isInAppWebViewAvailable,
+} from '../components/RazorpayCheckoutModal';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
+import {
+  AppleProductSku,
+  fetchAppleLocalizedPrices,
+  purchaseAppleProduct,
+  restoreApplePurchases,
+} from '../services/appleIapService';
 import {
   BillingCycle,
   BillingPlansResponse,
@@ -119,8 +130,30 @@ function formatVoiceMins(seconds: number): string {
   return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
+function formatInr(amount: number): string {
+  const safe = Math.max(0, Number(amount) || 0);
+  return Number.isInteger(safe)
+    ? safe.toLocaleString('en-IN')
+    : safe.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function withGstTotal(baseInr: number, providedTotal?: number): number {
+  if (typeof providedTotal === 'number' && providedTotal > 0) return providedTotal;
+  return Number((Math.round(baseInr * 118) / 100).toFixed(2));
+}
+
+function resolveAppleSku(
+  itemId: 'plus' | 'pro' | 'voice_topup_30',
+  cycle: BillingCycle
+): AppleProductSku {
+  if (itemId === 'voice_topup_30') return 'aisa_voice_topup_30';
+  if (itemId === 'plus') return cycle === 'yearly' ? 'aisa_plus_yearly' : 'aisa_plus_monthly';
+  return cycle === 'yearly' ? 'aisa_pro_yearly' : 'aisa_pro_monthly';
+}
+
 /**
- * Subscription & Plan screen showing Free, Plus (₹99) & Pro (₹299) with live usage & Razorpay checkout.
+ * Subscription & Plan screen showing Free, Plus (₹99) & Pro (₹299) with live usage,
+ * native Apple IAP on iOS, and hardened In-App Razorpay Modal on Android.
  */
 export default function PlansScreen() {
   const { width } = useWindowDimensions();
@@ -129,12 +162,37 @@ export default function PlansScreen() {
   const { user, isAuthenticated, updateLocalUser } = useAuth();
   const { colors } = useTheme();
   const { t } = useLanguage();
+  const isIOS = Platform.OS === 'ios';
 
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
   const [billingData, setBillingData] = useState<BillingPlansResponse | null>(null);
   const [history, setHistory] = useState<PaymentHistoryItem[]>([]);
+  const [applePrices, setApplePrices] = useState<Record<string, string>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [payingItemId, setPayingItemId] = useState<string | null>(null);
+  const [checkoutModal, setCheckoutModal] = useState<{
+    visible: boolean;
+    url: string | null;
+    itemId: 'plus' | 'pro' | 'voice_topup_30' | null;
+    title: string;
+    prevPlan: string;
+    prevBonus: number;
+  }>({
+    visible: false,
+    url: null,
+    itemId: null,
+    title: 'Secure Checkout · AISA™',
+    prevPlan: 'free',
+    prevBonus: 0,
+  });
+
+  const updateLocalUserRef = useRef(updateLocalUser);
+  const currentUserPlanRef = useRef(user?.plan || 'free');
+  useEffect(() => {
+    updateLocalUserRef.current = updateLocalUser;
+    currentUserPlanRef.current = user?.plan || 'free';
+  }, [updateLocalUser, user?.plan]);
 
   const loadBilling = useCallback(async () => {
     try {
@@ -144,35 +202,41 @@ export default function PlansScreen() {
       ]);
       setBillingData(data);
       setHistory(payments);
-      if (data.current?.planId) {
-        updateLocalUser({ plan: data.current.planId });
+      const nextPlan = data.current?.planId;
+      if (nextPlan && nextPlan !== String(currentUserPlanRef.current).toLowerCase()) {
+        updateLocalUserRef.current({ plan: nextPlan });
       }
       return data;
     } catch {
       return null;
     }
-  }, [isAuthenticated, updateLocalUser]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [data, payments] = await Promise.all([
+      const [data, payments, iapPrices] = await Promise.all([
         getBillingPlans().catch(() => null),
         isAuthenticated ? getBillingHistory().catch(() => []) : Promise.resolve([]),
+        Platform.OS === 'ios' ? fetchAppleLocalizedPrices() : Promise.resolve({}),
       ]);
       if (!active) return;
       if (data) {
         setBillingData(data);
-        if (data.current?.planId) {
-          updateLocalUser({ plan: data.current.planId });
+        const nextPlan = data.current?.planId;
+        if (nextPlan && nextPlan !== String(currentUserPlanRef.current).toLowerCase()) {
+          updateLocalUserRef.current({ plan: nextPlan });
         }
       }
       setHistory(payments);
+      if (iapPrices && Object.keys(iapPrices).length > 0) {
+        setApplePrices(iapPrices);
+      }
     })();
     return () => {
       active = false;
     };
-  }, [isAuthenticated, updateLocalUser]);
+  }, [isAuthenticated]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -190,6 +254,56 @@ export default function PlansScreen() {
         ? 'pro'
         : 'free';
 
+  const handleRestoreApple = async () => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
+    setRestoring(true);
+    try {
+      const res = await restoreApplePurchases();
+      await loadBilling();
+      if (res.restoredCount > 0) {
+        Alert.alert(
+          'Purchases Restored',
+          'Your active App Store subscription has been restored to your AISA™ account.'
+        );
+      } else {
+        Alert.alert(
+          'No Active Purchases Found',
+          'No active App Store subscriptions were found for this Apple ID.'
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        'Restore Failed',
+        err instanceof Error ? err.message : 'Unable to restore purchases right now.'
+      );
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const finalizePostCheckoutRefresh = async (
+    itemId: 'plus' | 'pro' | 'voice_topup_30',
+    prevPlan: string,
+    prevBonus: number
+  ) => {
+    const updated = await loadBilling();
+    const newUsage = updated?.current;
+    if (itemId === 'voice_topup_30' && (newUsage?.bonusVoiceSeconds || 0) > prevBonus) {
+      Alert.alert(
+        'Voice Top-Up Added!',
+        '30 extra voice minutes have been credited to your account (never expires).'
+      );
+    } else if (itemId !== 'voice_topup_30' && newUsage?.planId === itemId) {
+      Alert.alert(
+        prevPlan === itemId ? 'Plan Extended!' : 'Plan Upgraded!',
+        `Welcome to ${newUsage.planName}! Your upgraded limits are active right now.`
+      );
+    }
+  };
+
   const handleCheckout = async (itemId: 'plus' | 'pro' | 'voice_topup_30') => {
     if (!isAuthenticated) {
       Alert.alert(
@@ -206,26 +320,52 @@ export default function PlansScreen() {
     setPayingItemId(itemId);
     const prevPlan = activePlanId;
     const prevBonus = usage?.bonusVoiceSeconds || 0;
+
+    // 1. iOS: Native Apple In-App Purchase (App Store Guideline 3.1.1 compliant)
+    if (isIOS) {
+      const sku = resolveAppleSku(itemId, billingCycle);
+      try {
+        const verified = await purchaseAppleProduct(sku, itemId === 'voice_topup_30');
+        updateLocalUser({ plan: verified.plan });
+        await loadBilling();
+        Alert.alert(
+          itemId === 'voice_topup_30' ? 'Voice Top-Up Added!' : 'Plan Upgraded!',
+          itemId === 'voice_topup_30'
+            ? '30 extra voice minutes have been credited to your account (never expires).'
+            : `Welcome to ${verified.usageSummary.planName}! Your upgraded limits are active right now.`
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Apple purchase could not be completed.';
+        if (msg !== 'PURCHASE_CANCELLED') {
+          Alert.alert('App Store Purchase', msg);
+        }
+      } finally {
+        setPayingItemId(null);
+      }
+      return;
+    }
+
+    // 2. Android & Web: Razorpay Checkout (In-App WebView Modal on Android — zero browser bar!)
     try {
       const order = await createRazorpayOrder(itemId, billingCycle);
+      if (Platform.OS === 'android' && isInAppWebViewAvailable()) {
+        setCheckoutModal({
+          visible: true,
+          url: order.checkoutUrl,
+          itemId,
+          title: 'Choose Payment Method · AISA™',
+          prevPlan,
+          prevBonus,
+        });
+        setPayingItemId(null);
+        return;
+      }
+
       await WebBrowser.openBrowserAsync(order.checkoutUrl, {
         presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
         dismissButtonStyle: 'done',
       });
-      // Refresh status right after checkout window closes
-      const updated = await loadBilling();
-      const newUsage = updated?.current;
-      if (itemId === 'voice_topup_30' && (newUsage?.bonusVoiceSeconds || 0) > prevBonus) {
-        Alert.alert(
-          'Voice Top-Up Added!',
-          '30 extra voice minutes have been credited to your account (never expires).'
-        );
-      } else if (itemId !== 'voice_topup_30' && newUsage?.planId === itemId && prevPlan !== itemId) {
-        Alert.alert(
-          'Plan Upgraded!',
-          `Welcome to ${newUsage.planName}! Your upgraded limits are active right now.`
-        );
-      }
+      await finalizePostCheckoutRefresh(itemId, prevPlan, prevBonus);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -461,6 +601,21 @@ export default function PlansScreen() {
             const isPopular = plan.id === 'plus';
             const price =
               billingCycle === 'yearly' ? plan.yearlyPriceInr : plan.monthlyPriceInr;
+            const totalPayable =
+              plan.id === 'free'
+                ? 0
+                : withGstTotal(
+                    price,
+                    billingCycle === 'yearly' ? plan.yearlyTotalInr : plan.monthlyTotalInr
+                  );
+            const appleSku =
+              plan.id === 'plus' || plan.id === 'pro'
+                ? resolveAppleSku(plan.id, billingCycle)
+                : null;
+            const appleDisplayPrice = appleSku ? applePrices[appleSku] : undefined;
+            const ctaPriceLabel = isIOS
+              ? appleDisplayPrice || `₹${formatInr(totalPayable)}`
+              : `₹${formatInr(totalPayable)}`;
             const iconName =
               plan.id === 'free'
                 ? 'sparkles-outline'
@@ -492,7 +647,8 @@ export default function PlansScreen() {
                         {plan.name}
                       </Text>
                       <View style={styles.priceRow}>
-                        {plan.id !== 'free' &&
+                        {!isIOS &&
+                        plan.id !== 'free' &&
                         billingCycle === 'monthly' &&
                         plan.originalMonthlyPriceInr > 0 ? (
                           <Text style={[styles.strikePrice, { color: colors.textMuted }]}>
@@ -500,7 +656,9 @@ export default function PlansScreen() {
                           </Text>
                         ) : null}
                         <Text style={[styles.planPrice, { color: colors.primaryText }]}>
-                          ₹{price.toLocaleString('en-IN')}
+                          {isIOS && appleDisplayPrice
+                            ? appleDisplayPrice
+                            : `₹${price.toLocaleString('en-IN')}`}
                         </Text>
                         <Text style={[styles.pricePeriod, { color: colors.textMuted }]}>
                           {plan.id === 'free'
@@ -510,9 +668,14 @@ export default function PlansScreen() {
                               : '/ month'}
                         </Text>
                       </View>
-                      {plan.id !== 'free' && billingCycle === 'yearly' ? (
+                      {!isIOS && plan.id !== 'free' ? (
                         <Text style={styles.yearlyNote}>
-                          Just ₹{Math.round(plan.yearlyPriceInr / 12)}/mo · 2 months free
+                          + 18% GST · Total Payable: ₹{formatInr(totalPayable)}
+                        </Text>
+                      ) : null}
+                      {plan.id !== 'free' && billingCycle === 'yearly' ? (
+                        <Text style={[styles.yearlySubNote, { color: colors.primaryText }]}>
+                          Just ₹{Math.round(plan.yearlyPriceInr / 12)}/mo base · 2 months free
                         </Text>
                       ) : null}
                     </View>
@@ -586,8 +749,8 @@ export default function PlansScreen() {
                       ) : (
                         <Text style={styles.ctaText}>
                           {isCurrent
-                            ? `Extend ${plan.name} — ₹${price.toLocaleString('en-IN')}`
-                            : `Upgrade to ${plan.name.replace('AISA™ ', '')} — ₹${price.toLocaleString('en-IN')}`}
+                            ? `Extend ${plan.name} — ${ctaPriceLabel}`
+                            : `Upgrade to ${plan.name.replace('AISA™ ', '')} — ${ctaPriceLabel}`}
                         </Text>
                       )}
                     </LinearGradient>
@@ -619,8 +782,21 @@ export default function PlansScreen() {
                     {billingData?.voiceTopup?.name || 'Voice Top-Up (+30 Mins)'}
                   </Text>
                   <Text style={[styles.planPrice, { color: colors.primaryText }]}>
-                    ₹49 · One-Time (Never Expires)
+                    {isIOS && applePrices.aisa_voice_topup_30
+                      ? `${applePrices.aisa_voice_topup_30} · Never Expires`
+                      : `₹${billingData?.voiceTopup?.priceInr || 49} · One-Time (Never Expires)`}
                   </Text>
+                  {!isIOS ? (
+                    <Text style={styles.yearlyNote}>
+                      + 18% GST · Total Payable: ₹
+                      {formatInr(
+                        withGstTotal(
+                          billingData?.voiceTopup?.priceInr || 49,
+                          billingData?.voiceTopup?.totalInr
+                        )
+                      )}
+                    </Text>
+                  ) : null}
                 </View>
               </View>
             </View>
@@ -643,15 +819,46 @@ export default function PlansScreen() {
                 {payingItemId === 'voice_topup_30' ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.ctaText}>Buy +30 Voice Mins — ₹49</Text>
+                  <Text style={styles.ctaText}>
+                    {isIOS && applePrices.aisa_voice_topup_30
+                      ? `Buy +30 Voice Mins — ${applePrices.aisa_voice_topup_30}`
+                      : `Buy +30 Voice Mins — ₹${formatInr(
+                          withGstTotal(
+                            billingData?.voiceTopup?.priceInr || 49,
+                            billingData?.voiceTopup?.totalInr
+                          )
+                        )}`}
+                  </Text>
                 )}
               </LinearGradient>
             </TouchableOpacity>
           </View>
 
+          {/* Apple App Store Required Restore Purchases Action (iOS Only) */}
+          {isIOS ? (
+            <TouchableOpacity
+              disabled={restoring}
+              onPress={() => void handleRestoreApple()}
+              activeOpacity={0.8}
+              style={[
+                styles.restoreBtn,
+                { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+              ]}
+            >
+              {restoring ? (
+                <ActivityIndicator size="small" color={colors.primaryText} />
+              ) : (
+                <Ionicons name="refresh-outline" size={16} color={colors.primaryText} />
+              )}
+              <Text style={[styles.restoreBtnText, { color: colors.primaryText }]}>
+                {restoring ? 'Restoring Purchases...' : 'Restore App Store Purchases'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <Text style={[styles.footnote, { color: colors.textMuted }]}>
-            *Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). UPI,
-            Cards &amp; NetBanking secured by Razorpay.
+            {isIOS
+              ? '*Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). Payment is charged to your Apple ID account. Subscriptions can be managed in App Store settings.'
+              : '*Base prices exclude 18% GST (total payable shown above). Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). UPI, Cards & NetBanking secured by Razorpay.'}
           </Text>
         </ScrollView>
 
@@ -787,6 +994,26 @@ export default function PlansScreen() {
             </View>
           </View>
         </Modal>
+
+        <RazorpayCheckoutModal
+          visible={checkoutModal.visible}
+          checkoutUrl={checkoutModal.url}
+          title={checkoutModal.title}
+          onSuccess={() => {
+            const { itemId, prevPlan, prevBonus } = checkoutModal;
+            setCheckoutModal((prev) => ({ ...prev, visible: false, url: null }));
+            if (itemId) {
+              void finalizePostCheckoutRefresh(itemId, prevPlan, prevBonus);
+            }
+          }}
+          onClose={() => {
+            const { itemId, prevPlan, prevBonus } = checkoutModal;
+            setCheckoutModal((prev) => ({ ...prev, visible: false, url: null }));
+            if (itemId) {
+              void finalizePostCheckoutRefresh(itemId, prevPlan, prevBonus);
+            }
+          }}
+        />
       </SafeAreaView>
     </LinearGradient>
   );
@@ -960,6 +1187,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#10B981',
     marginTop: 2,
+  },
+  yearlySubNote: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  restoreBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  restoreBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   badgeStack: {
     alignItems: 'flex-end',
