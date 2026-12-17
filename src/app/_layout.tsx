@@ -16,6 +16,7 @@ import { ThemedAlertHost } from '../components/ThemedAlertModal';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { LanguageProvider, useLanguage } from '../context/LanguageContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import { startAppleIapTransactionObserver } from '../services/appleIapService';
 import { setStoredPendingShareId } from '../services/secureStorage';
 import { dismissKeyboardOnOutsideTap } from '../utils/keyboardDismiss';
 
@@ -63,7 +64,7 @@ function parseSharedChatUrl(rawUrl: string | null | undefined): {
 
 function RootNavigator() {
   const { width } = useWindowDimensions();
-  const { isAuthenticated, isBootstrapping } = useAuth();
+  const { isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
   const { colors } = useTheme();
   const { t } = useLanguage();
   const [minSplashDone, setMinSplashDone] = useState(false);
@@ -81,6 +82,15 @@ function RootNavigator() {
       void splashScreenModule.hideAsync().catch(() => {});
     }
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !isAuthenticated) return;
+    return startAppleIapTransactionObserver((verified) => {
+      if (verified?.plan) {
+        updateLocalUser({ plan: verified.plan });
+      }
+    });
+  }, [isAuthenticated, updateLocalUser]);
 
   const showBootSplash = isBootstrapping || !minSplashDone;
 

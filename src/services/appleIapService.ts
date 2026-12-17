@@ -11,18 +11,17 @@ export const APPLE_SUBSCRIPTION_SKUS = [
   'aisa_startup_yearly',
 ] as const;
 
-export const APPLE_CONSUMABLE_SKUS = ['aisa_voice_topup'] as const;
+// Voice Top-Up consumable is gated off on iOS for v1.0.15 until App Store Connect metadata is approved
+export const APPLE_CONSUMABLE_SKUS = [] as const;
 
-export const APPLE_ALL_SKUS = [
-  ...APPLE_SUBSCRIPTION_SKUS,
-  ...APPLE_CONSUMABLE_SKUS,
-] as const;
+export const APPLE_ALL_SKUS = [...APPLE_SUBSCRIPTION_SKUS] as const;
 
 export type AppleProductSku = (typeof APPLE_ALL_SKUS)[number];
 
 type RnIapModule = typeof import('react-native-iap');
 
 let iapConnected = false;
+let activePurchaseInFlight = false;
 
 function loadRnIap(): RnIapModule | null {
   if (Platform.OS !== 'ios') return null;
@@ -61,24 +60,19 @@ async function ensureAppleIapConnected(): Promise<RnIapModule> {
 }
 
 /**
- * Fetches App Store localized prices for all AISA™ SKUs on iOS.
- * Returns a map of { sku: localizedPriceString } (e.g. { aisa_plus_monthly: "₹119" }).
+ * Fetches App Store localized prices for all approved AISA™ subscription SKUs on iOS.
+ * Returns a map of { sku: localizedPriceString } (e.g. { aisa_creator: "₹99" or "$1.99" }).
  */
 export async function fetchAppleLocalizedPrices(): Promise<Record<string, string>> {
   if (Platform.OS !== 'ios') return {};
   try {
     const iap = await ensureAppleIapConnected();
-    const [subs, inApps] = await Promise.all([
-      iap
-        .fetchProducts({ skus: [...APPLE_SUBSCRIPTION_SKUS], type: 'subs' })
-        .catch(() => []),
-      iap
-        .fetchProducts({ skus: [...APPLE_CONSUMABLE_SKUS], type: 'in-app' })
-        .catch(() => []),
-    ]);
+    const subs = await iap
+      .fetchProducts({ skus: [...APPLE_SUBSCRIPTION_SKUS], type: 'subs' })
+      .catch(() => []);
 
     const priceMap: Record<string, string> = {};
-    const combined = [...(Array.isArray(subs) ? subs : []), ...(Array.isArray(inApps) ? inApps : [])];
+    const combined = Array.isArray(subs) ? subs : [];
     for (const item of combined) {
       const rec = item as { id?: string; productId?: string; displayPrice?: string; localizedPrice?: string };
       const sku = rec?.id || rec?.productId;
@@ -92,6 +86,76 @@ export async function fetchAppleLocalizedPrices(): Promise<Record<string, string
     return {};
   }
 }
+
+/**
+ * Starts a global StoreKit transaction listener on app launch so interrupted purchases,
+ * Ask-to-Buy approvals, and background renewals are automatically verified and finished.
+ */
+export function startAppleIapTransactionObserver(
+  onVerified?: (res: VerifyApplePurchaseResponse) => void
+): () => void {
+  if (Platform.OS !== 'ios') return () => {};
+  let disposed = false;
+  let updateSub: { remove: () => void } | null = null;
+
+  void (async () => {
+    try {
+      const iap = await ensureAppleIapConnected();
+      if (disposed) return;
+
+      updateSub = iap.purchaseUpdatedListener((purchase) => {
+        if (activePurchaseInFlight) return;
+        const pRec = purchase as unknown as {
+          productId?: string;
+          id?: string;
+          transactionId?: string;
+          originalTransactionIdentifierIOS?: string;
+          transactionReceipt?: string;
+        };
+        const productId = pRec.productId || pRec.id || '';
+        if (!APPLE_ALL_SKUS.includes(productId as AppleProductSku)) return;
+
+        void (async () => {
+          try {
+            let receiptData =
+              pRec.transactionReceipt ||
+              (typeof iap.getReceiptDataIOS === 'function'
+                ? await iap.getReceiptDataIOS().catch(() => '')
+                : '');
+            if (!receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
+              receiptData = await iap.requestReceiptRefreshIOS().catch(() => '');
+            }
+            if (!receiptData) return;
+
+            const verified = await verifyApplePurchase({
+              receiptData,
+              productId,
+              transactionId: pRec.transactionId || undefined,
+              originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
+            });
+            await iap.finishTransaction({ purchase, isConsumable: false }).catch(() => {});
+            onVerified?.(verified);
+          } catch {
+            // Leave unfinished so StoreKit retries on next launch or Restore Purchases
+          }
+        })();
+      });
+    } catch {
+      // StoreKit unavailable in simulator/Expo Go
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    try {
+      updateSub?.remove();
+    } catch {
+      // ignore
+    }
+  };
+}
+
+const PURCHASE_TIMEOUT_MS = 90_000;
 
 /**
  * Executes a native Apple StoreKit purchase, verifies receipt server-side via
@@ -108,12 +172,20 @@ export async function purchaseAppleProduct(
     .fetchProducts({ skus: [sku], type: isConsumable ? 'in-app' : 'subs' })
     .catch(() => []);
 
+  activePurchaseInFlight = true;
+
   return new Promise<VerifyApplePurchaseResponse>((resolve, reject) => {
     let settled = false;
     let updateSub: { remove: () => void } | null = null;
     let errorSub: { remove: () => void } | null = null;
 
+    const timeoutTimer = setTimeout(() => {
+      fail(new Error('App Store request timed out. Please tap Restore App Store Purchases if charged.'));
+    }, PURCHASE_TIMEOUT_MS);
+
     const cleanup = () => {
+      activePurchaseInFlight = false;
+      clearTimeout(timeoutTimer);
       try {
         updateSub?.remove();
       } catch {
@@ -150,7 +222,7 @@ export async function purchaseAppleProduct(
         purchaseToken?: string;
       };
       const boughtSku = pRec.productId || pRec.id || sku;
-      if (boughtSku !== sku) return;
+      if (!APPLE_ALL_SKUS.includes(boughtSku as AppleProductSku)) return;
 
       void (async () => {
         try {
@@ -259,7 +331,7 @@ export async function restoreApplePurchases(): Promise<{
       await iap
         .finishTransaction({
           purchase,
-          isConsumable: productId === 'aisa_voice_topup',
+          isConsumable: false,
         })
         .catch(() => {});
       restoredCount += 1;

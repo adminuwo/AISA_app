@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -143,10 +144,9 @@ function withGstTotal(baseInr: number, providedTotal?: number): number {
 }
 
 function resolveAppleSku(
-  itemId: 'plus' | 'pro' | 'voice_topup_30',
+  itemId: 'plus' | 'pro',
   cycle: BillingCycle
 ): AppleProductSku {
-  if (itemId === 'voice_topup_30') return 'aisa_voice_topup';
   if (itemId === 'plus') return cycle === 'yearly' ? 'aisa_creator_yearly' : 'aisa_creator';
   return cycle === 'yearly' ? 'aisa_startup_yearly' : 'Aisa_Startup';
 }
@@ -168,6 +168,7 @@ export default function PlansScreen() {
   const [billingData, setBillingData] = useState<BillingPlansResponse | null>(null);
   const [history, setHistory] = useState<PaymentHistoryItem[]>([]);
   const [applePrices, setApplePrices] = useState<Record<string, string>>({});
+  const [applePricesLoading, setApplePricesLoading] = useState(Platform.OS === 'ios');
   const [refreshing, setRefreshing] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [payingItemId, setPayingItemId] = useState<string | null>(null);
@@ -232,6 +233,7 @@ export default function PlansScreen() {
       if (iapPrices && Object.keys(iapPrices).length > 0) {
         setApplePrices(iapPrices);
       }
+      setApplePricesLoading(false);
     })();
     return () => {
       active = false;
@@ -323,16 +325,18 @@ export default function PlansScreen() {
 
     // 1. iOS: Native Apple In-App Purchase (App Store Guideline 3.1.1 compliant)
     if (isIOS) {
+      if (itemId === 'voice_topup_30') {
+        setPayingItemId(null);
+        return;
+      }
       const sku = resolveAppleSku(itemId, billingCycle);
       try {
-        const verified = await purchaseAppleProduct(sku, itemId === 'voice_topup_30');
+        const verified = await purchaseAppleProduct(sku, false);
         updateLocalUser({ plan: verified.plan });
         await loadBilling();
         Alert.alert(
-          itemId === 'voice_topup_30' ? 'Voice Top-Up Added!' : 'Plan Upgraded!',
-          itemId === 'voice_topup_30'
-            ? '30 extra voice minutes have been credited to your account (never expires).'
-            : `Welcome to ${verified.usageSummary.planName}! Your upgraded limits are active right now.`
+          'Plan Upgraded!',
+          `Welcome to ${verified.usageSummary.planName}! Your upgraded limits are active right now.`
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Apple purchase could not be completed.';
@@ -614,8 +618,9 @@ export default function PlansScreen() {
                 : null;
             const appleDisplayPrice = appleSku ? applePrices[appleSku] : undefined;
             const ctaPriceLabel = isIOS
-              ? appleDisplayPrice || `₹${formatInr(totalPayable)}`
+              ? appleDisplayPrice || (applePricesLoading ? 'Loading...' : 'App Store')
               : `₹${formatInr(totalPayable)}`;
+            const iosPriceUnavailable = isIOS && plan.id !== 'free' && !appleDisplayPrice;
             const iconName =
               plan.id === 'free'
                 ? 'sparkles-outline'
@@ -656,9 +661,13 @@ export default function PlansScreen() {
                           </Text>
                         ) : null}
                         <Text style={[styles.planPrice, { color: colors.primaryText }]}>
-                          {isIOS && appleDisplayPrice
-                            ? appleDisplayPrice
-                            : `₹${price.toLocaleString('en-IN')}`}
+                          {plan.id === 'free'
+                            ? isIOS
+                              ? 'Free'
+                              : '₹0'
+                            : isIOS
+                              ? appleDisplayPrice || (applePricesLoading ? '...' : 'App Store')
+                              : `₹${price.toLocaleString('en-IN')}`}
                         </Text>
                         <Text style={[styles.pricePeriod, { color: colors.textMuted }]}>
                           {plan.id === 'free'
@@ -673,7 +682,7 @@ export default function PlansScreen() {
                           + 18% GST · Total Payable: ₹{formatInr(totalPayable)}
                         </Text>
                       ) : null}
-                      {plan.id !== 'free' && billingCycle === 'yearly' ? (
+                      {!isIOS && plan.id !== 'free' && billingCycle === 'yearly' ? (
                         <Text style={[styles.yearlySubNote, { color: colors.primaryText }]}>
                           Just ₹{Math.round(plan.yearlyPriceInr / 12)}/mo base · 2 months free
                         </Text>
@@ -733,10 +742,13 @@ export default function PlansScreen() {
 
                 {plan.id !== 'free' ? (
                   <TouchableOpacity
-                    disabled={Boolean(payingItemId)}
+                    disabled={Boolean(payingItemId) || (isIOS && applePricesLoading)}
                     onPress={() => void handleCheckout(plan.id as 'plus' | 'pro')}
                     activeOpacity={0.86}
-                    style={[styles.ctaWrap, Boolean(payingItemId) && styles.ctaDisabled]}
+                    style={[
+                      styles.ctaWrap,
+                      (Boolean(payingItemId) || (isIOS && applePricesLoading)) && styles.ctaDisabled,
+                    ]}
                   >
                     <LinearGradient
                       colors={[colors.primary, '#7C3AED']}
@@ -748,9 +760,13 @@ export default function PlansScreen() {
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Text style={styles.ctaText}>
-                          {isCurrent
-                            ? `Extend ${plan.name} — ${ctaPriceLabel}`
-                            : `Upgrade to ${plan.name.replace('AISA™ ', '')} — ${ctaPriceLabel}`}
+                          {iosPriceUnavailable
+                            ? applePricesLoading
+                              ? 'Loading App Store Price...'
+                              : `Subscribe to ${plan.name.replace('AISA™ ', '')}`
+                            : isCurrent
+                              ? `Extend ${plan.name} — ${ctaPriceLabel}`
+                              : `Upgrade to ${plan.name.replace('AISA™ ', '')} — ${ctaPriceLabel}`}
                         </Text>
                       )}
                     </LinearGradient>
@@ -761,7 +777,8 @@ export default function PlansScreen() {
           })}
           </View>
 
-          {/* Optional Voice Top-Up Card (₹49 for +30 mins, Never Expires) */}
+          {/* Optional Voice Top-Up Card — hidden on iOS for v1.0.15 until App Store Connect consumable is approved */}
+          {!isIOS ? (
           <View
             style={[
               styles.planCard,
@@ -782,21 +799,17 @@ export default function PlansScreen() {
                     {billingData?.voiceTopup?.name || 'Voice Top-Up (+30 Mins)'}
                   </Text>
                   <Text style={[styles.planPrice, { color: colors.primaryText }]}>
-                    {isIOS && applePrices.aisa_voice_topup
-                      ? `${applePrices.aisa_voice_topup} · Never Expires`
-                      : `₹${billingData?.voiceTopup?.priceInr || 49} · One-Time (Never Expires)`}
+                    {`₹${billingData?.voiceTopup?.priceInr || 49} · One-Time (Never Expires)`}
                   </Text>
-                  {!isIOS ? (
-                    <Text style={styles.yearlyNote}>
-                      + 18% GST · Total Payable: ₹
-                      {formatInr(
-                        withGstTotal(
-                          billingData?.voiceTopup?.priceInr || 49,
-                          billingData?.voiceTopup?.totalInr
-                        )
-                      )}
-                    </Text>
-                  ) : null}
+                  <Text style={styles.yearlyNote}>
+                    + 18% GST · Total Payable: ₹
+                    {formatInr(
+                      withGstTotal(
+                        billingData?.voiceTopup?.priceInr || 49,
+                        billingData?.voiceTopup?.totalInr
+                      )
+                    )}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -820,44 +833,65 @@ export default function PlansScreen() {
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
                   <Text style={styles.ctaText}>
-                    {isIOS && applePrices.aisa_voice_topup
-                      ? `Buy +30 Voice Mins — ${applePrices.aisa_voice_topup}`
-                      : `Buy +30 Voice Mins — ₹${formatInr(
-                          withGstTotal(
-                            billingData?.voiceTopup?.priceInr || 49,
-                            billingData?.voiceTopup?.totalInr
-                          )
-                        )}`}
+                    {`Buy +30 Voice Mins — ₹${formatInr(
+                      withGstTotal(
+                        billingData?.voiceTopup?.priceInr || 49,
+                        billingData?.voiceTopup?.totalInr
+                      )
+                    )}`}
                   </Text>
                 )}
               </LinearGradient>
             </TouchableOpacity>
           </View>
+          ) : null}
 
-          {/* Apple App Store Required Restore Purchases Action (iOS Only) */}
+          {/* Apple App Store Required Restore Purchases & Legal Links (Guideline 3.1.1 & 3.1.2) */}
           {isIOS ? (
-            <TouchableOpacity
-              disabled={restoring}
-              onPress={() => void handleRestoreApple()}
-              activeOpacity={0.8}
-              style={[
-                styles.restoreBtn,
-                { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
-              ]}
-            >
-              {restoring ? (
-                <ActivityIndicator size="small" color={colors.primaryText} />
-              ) : (
-                <Ionicons name="refresh-outline" size={16} color={colors.primaryText} />
-              )}
-              <Text style={[styles.restoreBtnText, { color: colors.primaryText }]}>
-                {restoring ? 'Restoring Purchases...' : 'Restore App Store Purchases'}
-              </Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                disabled={restoring}
+                onPress={() => void handleRestoreApple()}
+                activeOpacity={0.8}
+                style={[
+                  styles.restoreBtn,
+                  { backgroundColor: colors.cardBg, borderColor: colors.cardBorder },
+                ]}
+              >
+                {restoring ? (
+                  <ActivityIndicator size="small" color={colors.primaryText} />
+                ) : (
+                  <Ionicons name="refresh-outline" size={16} color={colors.primaryText} />
+                )}
+                <Text style={[styles.restoreBtnText, { color: colors.primaryText }]}>
+                  {restoring ? 'Restoring Purchases...' : 'Restore App Store Purchases'}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.legalLinksRow}>
+                <TouchableOpacity
+                  onPress={() => void Linking.openURL('https://aisa24.com/terms')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={[styles.legalLinkText, { color: colors.primaryText }]}>
+                    Terms of Use (EULA)
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[styles.legalSep, { color: colors.textMuted }]}>·</Text>
+                <TouchableOpacity
+                  onPress={() => void Linking.openURL('https://aisa24.com/privacy')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={[styles.legalLinkText, { color: colors.primaryText }]}>
+                    Privacy Policy
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </>
           ) : null}
           <Text style={[styles.footnote, { color: colors.textMuted }]}>
             {isIOS
-              ? '*Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). Payment is charged to your Apple ID account. Subscriptions can be managed in App Store settings.'
+              ? 'Subscriptions automatically renew unless auto-renew is turned off at least 24 hours before the end of the current period. Payment is charged to your Apple ID account at confirmation of purchase, and your account will be charged for renewal within 24 hours prior to the end of the current period. Manage or cancel anytime in Settings → Apple Account → Subscriptions. Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day).'
               : '*Base prices exclude 18% GST (total payable shown above). Unlimited text chats include Fair Usage protection (Plus: 100/day, Pro: 300/day). UPI, Cards & NetBanking secured by Razorpay.'}
           </Text>
         </ScrollView>
@@ -1204,6 +1238,22 @@ const styles = StyleSheet.create({
   },
   restoreBtnText: {
     fontSize: 13,
+    fontWeight: '700',
+  },
+  legalLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 2,
+  },
+  legalLinkText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  legalSep: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
   badgeStack: {
