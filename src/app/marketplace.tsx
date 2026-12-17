@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SvgUri } from 'react-native-svg';
@@ -145,6 +146,7 @@ function AgentAvatar({
  * with relative/absolute avatar resolution, category filtering, and Deploy/Buy actions.
  */
 export default function MarketplaceScreen() {
+  const navigation = useNavigation();
   const { width } = useWindowDimensions();
   const { isAuthenticated } = useAuth();
   const { colors } = useTheme();
@@ -325,13 +327,13 @@ export default function MarketplaceScreen() {
         {/* Top Header */}
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => (navigation as any).openDrawer?.()}
             style={styles.backBtn}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"
-            accessibilityLabel="Go back"
+            accessibilityLabel="Open menu"
           >
-            <Ionicons name="chevron-back" size={22} color={colors.textDark} />
+            <Ionicons name="menu-outline" size={24} color={colors.textDark} />
           </TouchableOpacity>
           <View style={styles.headerTitleRow}>
             <AiMallLogo size={22} />
