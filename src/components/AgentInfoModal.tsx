@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Image,
   Linking,
@@ -100,12 +100,9 @@ function CircularAvatar({
   name: string;
   size: number;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = Boolean(uri && failedUri === uri);
   const innerSize = size * 0.72;
-
-  useEffect(() => {
-    setFailed(false);
-  }, [uri]);
 
   const localLogo = getFlagshipAgentLocalLogo(name, uri);
   const isDefaultAisaSvg = Boolean(uri && uri.toLowerCase().includes('aisalogo.svg'));
@@ -177,7 +174,7 @@ function CircularAvatar({
           uri={uri}
           width={innerSize}
           height={innerSize}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUri(uri)}
         />
       </View>
     );
@@ -194,7 +191,7 @@ function CircularAvatar({
         source={{ uri }}
         style={{ width: innerSize, height: innerSize }}
         resizeMode="contain"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUri(uri)}
       />
     </View>
   );

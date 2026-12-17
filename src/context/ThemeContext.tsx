@@ -111,13 +111,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = user?.personalizations?.theme;
-    if (saved === 'Dark') {
-      setThemeState('Dark');
-      void setStoredTheme('Dark');
-    } else if (saved === 'Light' || saved === 'Lavender') {
-      setThemeState('Light');
-      void setStoredTheme('Light');
-    }
+    if (saved !== 'Dark' && saved !== 'Light' && saved !== 'Lavender') return;
+    const nextTheme: AppThemeName = saved === 'Dark' ? 'Dark' : 'Light';
+    let cancelled = false;
+    void setStoredTheme(nextTheme).then(() => {
+      if (!cancelled) setThemeState(nextTheme);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [user?.personalizations?.theme]);
 
   const setThemeName = useCallback((next: AppThemeName) => {

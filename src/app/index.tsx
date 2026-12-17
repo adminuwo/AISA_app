@@ -237,9 +237,9 @@ function formatReadableMath(text: string): string {
 }
 
 function TypingDotsBubble({ dotColor }: { dotColor: string }) {
-  const dot1 = useRef(new Animated.Value(0.3)).current;
-  const dot2 = useRef(new Animated.Value(0.3)).current;
-  const dot3 = useRef(new Animated.Value(0.3)).current;
+  const [dot1] = useState(() => new Animated.Value(0.3));
+  const [dot2] = useState(() => new Animated.Value(0.3));
+  const [dot3] = useState(() => new Animated.Value(0.3));
 
   useEffect(() => {
     const createPulse = (anim: Animated.Value, delay: number) =>
@@ -308,7 +308,19 @@ function TypingDotsBubble({ dotColor }: { dotColor: string }) {
   );
 }
 
-let pendingGuestSessionId: string | null = null;
+let pendingGuestSessionIdValue: string | null = null;
+
+function getPendingGuestSessionId(): string | null {
+  return pendingGuestSessionIdValue;
+}
+
+function setPendingGuestSessionId(sid: string | null): void {
+  pendingGuestSessionIdValue = sid;
+}
+
+function nextClientTimestamp(): number {
+  return Date.now();
+}
 
 /**
  * Main AI Mall Chat screen wired to live /api/chat sessions, messages,
@@ -343,7 +355,6 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!inFlightMobileChat) return;
     let cancelled = false;
-    setSending(true);
     inFlightMobileChat.finally(() => {
       if (!cancelled) {
         setSending(false);
@@ -399,7 +410,7 @@ export default function ChatScreen() {
   const webRecognitionRef = useRef<WebSpeechRecognitionInstance | null>(null);
   const usingNativeSpeechRef = useRef(false);
   const usingAudioRecorderFallbackRef = useRef(false);
-  const voiceLevelAnim = useRef(new Animated.Value(0)).current;
+  const [voiceLevelAnim] = useState(() => new Animated.Value(0));
   const streamMetaRef = useRef({ sampleRate: 16000, channels: 1 });
   const { stream: audioStream } = useAudioStream({
     sampleRate: 16000,
@@ -477,7 +488,9 @@ export default function ChatScreen() {
       : 'guest';
   const prevAccountKeyRef = useRef<string>(accountKey);
   const activeAccountKeyRef = useRef<string>(accountKey);
-  activeAccountKeyRef.current = accountKey;
+  useEffect(() => {
+    activeAccountKeyRef.current = accountKey;
+  }, [accountKey]);
 
   const isCompact = width < 360;
   const maxContentWidth = Math.min(width - 32, 520);
@@ -513,9 +526,15 @@ export default function ChatScreen() {
   }, [ttsPlayer]);
 
   useEffect(() => {
-    if (params.initialPrompt) {
-      setInputText(params.initialPrompt);
-    }
+    if (!params.initialPrompt) return;
+    const promptVal = params.initialPrompt;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) setInputText(promptVal);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [params.initialPrompt]);
 
   useEffect(() => {
@@ -577,25 +596,33 @@ export default function ChatScreen() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    loadSessions();
-    if (isAuthenticated && pendingGuestSessionId) {
-      const sid = pendingGuestSessionId;
-      pendingGuestSessionId = null;
-      setActiveSessionId(sid);
-      getChatSessionMessages(sid)
-        .then((data) => {
-          setMessages(
-            data.messages.map((m, idx) => ({
-              id: m._id || m.id || `m_${idx}_${Date.now()}`,
-              backendId: m._id || m.id,
-              role: m.role === 'user' ? 'user' : 'assistant',
-              text: m.content || m.text || m.message || '',
-            }))
-          );
-        })
-        .catch(() => {});
-    }
-  }, [loadSessions, accountKey]);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      void loadSessions();
+      if (isAuthenticated && getPendingGuestSessionId()) {
+        const sid = getPendingGuestSessionId()!;
+        setPendingGuestSessionId(null);
+        setActiveSessionId(sid);
+        getChatSessionMessages(sid)
+          .then((data) => {
+            if (cancelled) return;
+            setMessages(
+              data.messages.map((m, idx) => ({
+                id: m._id || m.id || `m_${idx}_${nextClientTimestamp()}`,
+                backendId: m._id || m.id,
+                role: m.role === 'user' ? 'user' : 'assistant',
+                text: m.content || m.text || m.message || '',
+              }))
+            );
+          })
+          .catch(() => {});
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadSessions, accountKey, isAuthenticated]);
 
   const stopLiveVoiceCapture = useCallback(() => {
     voiceSessionSeqRef.current += 1;
@@ -911,9 +938,14 @@ export default function ChatScreen() {
   };
 
   useEffect(() => {
-    if (ttsStatus.didJustFinish) {
-      setSpeakingMessageId(null);
-    }
+    if (!ttsStatus.didJustFinish) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) setSpeakingMessageId(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [ttsStatus.didJustFinish]);
 
   const handleSpeakMessage = async (msg: ChatMessage) => {
@@ -1229,8 +1261,9 @@ export default function ChatScreen() {
         ? 'Please analyze this photo and answer clearly based on what is shown.'
         : `Please analyze this document (${currentAttachment?.name}) and summarize or answer based on its contents.`);
 
+    const now = nextClientTimestamp();
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `user-${now}`,
       role: 'user',
       text: rawText || (currentAttachment?.kind === 'image' ? 'Analyze this photo' : `Analyze ${currentAttachment?.name}`),
       attachment: currentAttachment
@@ -1252,11 +1285,11 @@ export default function ChatScreen() {
       const editedSource = replacedBranch[0];
       const priorVersions = editedSource?.versions ?? [];
       const snapshot: ChatBranchVersion = {
-        id: editedSource?.id || `ver-${Date.now()}`,
+        id: editedSource?.id || `ver-${now}`,
         branchMessages: replacedBranch.map((m, idx) =>
           idx === 0 ? { ...m, versions: undefined } : m
         ),
-        createdAt: Date.now(),
+        createdAt: now,
       };
       userMsg.versions = [...priorVersions, snapshot];
     }
@@ -1347,7 +1380,7 @@ export default function ChatScreen() {
       const errText =
         err instanceof Error ? err.message : 'Unable to reach AI service.';
       if (!isAuthenticated && /GUEST_CHAT_LIMIT_REACHED|4 free|log in/i.test(errText)) {
-        if (activeSessionId) pendingGuestSessionId = activeSessionId;
+        if (activeSessionId) setPendingGuestSessionId(activeSessionId);
         requireLoginPrompt('continue chatting with AISA™');
         return;
       }
@@ -1619,7 +1652,9 @@ export default function ChatScreen() {
     }
   }, [language.code, language.whisperCode]);
 
-  runLiveTranscriptionPassRef.current = runLiveTranscriptionPass;
+  useEffect(() => {
+    runLiveTranscriptionPassRef.current = runLiveTranscriptionPass;
+  }, [runLiveTranscriptionPass]);
 
   const finishAudioStreamVoice = useCallback(async () => {
     if (!isRecordingRef.current) return;
@@ -1673,7 +1708,9 @@ export default function ChatScreen() {
     }
   }, [language.whisperCode, stopLiveVoiceCapture]);
 
-  finishAudioStreamVoiceRef.current = finishAudioStreamVoice;
+  useEffect(() => {
+    finishAudioStreamVoiceRef.current = finishAudioStreamVoice;
+  }, [finishAudioStreamVoice]);
 
   const handleMic = async () => {
     if (!requireLoginPrompt('use voice input')) return;

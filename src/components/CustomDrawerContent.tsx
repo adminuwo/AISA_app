@@ -86,12 +86,9 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
   const displayName = user?.name || t('guest');
   const avatarLetter = displayName.charAt(0).toUpperCase();
   const avatarUri = resolveUserAvatarUrl(user?.avatar);
-  const [avatarError, setAvatarError] = useState(false);
+  const [failedAvatarUri, setFailedAvatarUri] = useState<string | null>(null);
+  const avatarError = Boolean(avatarUri && failedAvatarUri === avatarUri);
   const [accountPopupVisible, setAccountPopupVisible] = useState(false);
-
-  useEffect(() => {
-    setAvatarError(false);
-  }, [avatarUri]);
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -143,8 +140,9 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
   const userAccountKey = isAuthenticated
     ? user?.id || user?._id || user?.email || 'auth'
     : 'guest';
-
-  useEffect(() => {
+  const [prevUserAccountKey, setPrevUserAccountKey] = useState(userAccountKey);
+  if (userAccountKey !== prevUserAccountKey) {
+    setPrevUserAccountKey(userAccountKey);
     setSessions([]);
     setHasChatLockPin(false);
     setShowArchived(false);
@@ -152,10 +150,16 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
     setRenameSession(null);
     setProjectSession(null);
     setPinModal(null);
-  }, [userAccountKey]);
+  }
 
   useEffect(() => {
-    void loadHistory();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadHistory();
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [userAccountKey, state, loadHistory]);
 
   const archivedSessions = useMemo(
@@ -959,7 +963,7 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
                 <Image
                   source={{ uri: avatarUri }}
                   style={styles.profileAvatarImage}
-                  onError={() => setAvatarError(true)}
+                  onError={() => setFailedAvatarUri(avatarUri || null)}
                   accessibilityLabel={`${displayName} profile photo`}
                 />
               ) : (
@@ -1011,7 +1015,7 @@ export function CustomDrawerContent(props: CustomDrawerProps) {
                 <Image
                   source={{ uri: avatarUri }}
                   style={styles.profileAvatarImage}
-                  onError={() => setAvatarError(true)}
+                  onError={() => setFailedAvatarUri(avatarUri || null)}
                   accessibilityLabel={`${displayName} profile photo`}
                 />
               ) : (

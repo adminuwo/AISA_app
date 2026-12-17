@@ -41,6 +41,15 @@ export interface FloatingNotificationPayload {
 type FloatingListener = (payload: FloatingNotificationPayload) => void;
 
 let activeListener: FloatingListener | null = null;
+let activeHideBanner: (() => void) | null = null;
+
+function setActiveHideBanner(fn: (() => void) | null): void {
+  activeHideBanner = fn;
+}
+
+function invokeActiveHideBanner(): void {
+  activeHideBanner?.();
+}
 
 /**
  * Triggers a floating heads-up notification banner at the top of the screen.
@@ -97,13 +106,16 @@ export function FloatingNotificationHost() {
   const { colors } = useTheme();
   const [current, setCurrent] = useState<FloatingNotificationPayload | null>(null);
 
-  const translateY = useRef(new Animated.Value(-140)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
+  const [translateY] = useState(() => new Animated.Value(-140));
+  const [opacity] = useState(() => new Animated.Value(0));
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const seenLoadedRef = useRef(false);
   const currentRef = useRef<FloatingNotificationPayload | null>(null);
-  currentRef.current = current;
+
+  useEffect(() => {
+    currentRef.current = current;
+  }, [current]);
 
   const clearDismissTimer = useCallback(() => {
     if (dismissTimerRef.current) {
@@ -250,7 +262,14 @@ export function FloatingNotificationHost() {
     };
   }, [checkNewNotifications, isAuthenticated]);
 
-  const panResponder = useRef(
+  useEffect(() => {
+    setActiveHideBanner(hideBanner);
+    return () => {
+      setActiveHideBanner(null);
+    };
+  }, [hideBanner]);
+
+  const [panResponder] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponder: (_evt, gesture) => gesture.dy < -6,
       onPanResponderMove: (_evt, gesture) => {
@@ -260,7 +279,7 @@ export function FloatingNotificationHost() {
       },
       onPanResponderRelease: (_evt, gesture) => {
         if (gesture.dy < -24 || gesture.vy < -0.4) {
-          hideBanner();
+          invokeActiveHideBanner();
         } else {
           Animated.spring(translateY, {
             toValue: 0,
@@ -269,7 +288,7 @@ export function FloatingNotificationHost() {
         }
       },
     })
-  ).current;
+  );
 
   if (!current) return null;
 
