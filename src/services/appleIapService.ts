@@ -212,56 +212,61 @@ export async function purchaseAppleProduct(
       resolve(res);
     };
 
-    updateSub = iap.purchaseUpdatedListener((purchase) => {
-      const pRec = purchase as unknown as {
-        productId?: string;
-        id?: string;
-        transactionId?: string;
-        originalTransactionIdentifierIOS?: string;
-        transactionReceipt?: string;
-        purchaseToken?: string;
-      };
-      const boughtSku = pRec.productId || pRec.id || sku;
-      if (!APPLE_ALL_SKUS.includes(boughtSku as AppleProductSku)) return;
+    // Disable StoreKit transaction deduplication inside an explicit user purchase attempt
+    // so retries or re-subscriptions on an already-delivered transactionId never silently time out.
+    updateSub = iap.purchaseUpdatedListener(
+      (purchase) => {
+        const pRec = purchase as unknown as {
+          productId?: string;
+          id?: string;
+          transactionId?: string;
+          originalTransactionIdentifierIOS?: string;
+          transactionReceipt?: string;
+          purchaseToken?: string;
+        };
+        const boughtSku = pRec.productId || pRec.id || sku;
+        if (!APPLE_ALL_SKUS.includes(boughtSku as AppleProductSku)) return;
 
-      void (async () => {
-        try {
-          let receiptData =
-            pRec.transactionReceipt ||
-            (typeof iap.getReceiptDataIOS === 'function'
-              ? await iap.getReceiptDataIOS().catch(() => '')
-              : '');
-          if (!receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
-            receiptData = await iap.requestReceiptRefreshIOS().catch(() => '');
-          }
-          if (!receiptData) {
-            throw new Error(
-              'Could not read Apple App Store receipt. Please tap Restore Purchases.'
+        void (async () => {
+          try {
+            let receiptData =
+              pRec.transactionReceipt ||
+              (typeof iap.getReceiptDataIOS === 'function'
+                ? await iap.getReceiptDataIOS().catch(() => '')
+                : '');
+            if (!receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
+              receiptData = await iap.requestReceiptRefreshIOS().catch(() => '');
+            }
+            if (!receiptData) {
+              throw new Error(
+                'Could not read Apple App Store receipt. Please tap Restore Purchases.'
+              );
+            }
+
+            const verified = await verifyApplePurchase({
+              receiptData,
+              productId: boughtSku,
+              transactionId: pRec.transactionId || undefined,
+              originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
+            });
+
+            // Finalize StoreKit transaction ONLY after our server confirmed and activated it
+            await iap
+              .finishTransaction({ purchase, isConsumable })
+              .catch(() => {});
+
+            succeed(verified);
+          } catch (verifyErr) {
+            fail(
+              verifyErr instanceof Error
+                ? verifyErr
+                : new Error('Apple purchase verification failed.')
             );
           }
-
-          const verified = await verifyApplePurchase({
-            receiptData,
-            productId: boughtSku,
-            transactionId: pRec.transactionId || undefined,
-            originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
-          });
-
-          // Finalize StoreKit transaction ONLY after our server confirmed and activated it
-          await iap
-            .finishTransaction({ purchase, isConsumable })
-            .catch(() => {});
-
-          succeed(verified);
-        } catch (verifyErr) {
-          fail(
-            verifyErr instanceof Error
-              ? verifyErr
-              : new Error('Apple purchase verification failed.')
-          );
-        }
-      })();
-    });
+        })();
+      },
+      { dedupeTransactionIOS: false }
+    );
 
     errorSub = iap.purchaseErrorListener((error) => {
       const eRec = error as unknown as { code?: string; message?: string };
