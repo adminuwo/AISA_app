@@ -4,6 +4,10 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
+    "@react-native-firebase/analytics": "^27.2.0",
+    "@react-native-firebase/app": "^27.2.0",
+    "@react-native-firebase/crashlytics": "^27.2.0",
+    "@react-native-firebase/remote-config": "^27.2.0",
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@react-navigation/drawer": "^7.14.5",
     "axios": "^1.21.1",

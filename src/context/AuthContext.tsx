@@ -14,6 +14,7 @@ import {
 } from '../services/apiClient';
 import { logoutCurrentDeviceSession } from '../services/userWorkspaceApi';
 import { unregisterDevicePushNotifications } from '../services/pushNotifications';
+import { recordNonFatalError, telemetry } from '../services/firebaseTelemetry';
 import {
   getStoredAuthToken,
   getStoredPendingShareId,
@@ -276,6 +277,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(nextUser);
     void setStoredUser(nextUser);
     setIsAuthenticated(true);
+    telemetry.trackLogin('email');
   };
 
   const signup = async (payload: {
@@ -305,6 +307,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(nextUser);
       void setStoredUser(nextUser);
       setIsAuthenticated(true);
+      telemetry.trackSignUp('email');
       return { requiresVerification: false, message: data?.message };
     }
 
@@ -334,6 +337,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(nextUser);
     void setStoredUser(nextUser);
     setIsAuthenticated(true);
+    telemetry.trackSignUp('email');
   };
 
   const resendEmailOtp = async (email: string) => {
@@ -463,9 +467,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void setStoredUser(resolvedUser);
     }
     setIsAuthenticated(true);
+    telemetry.trackLogin('google');
   };
 
   const logout = () => {
+    telemetry.trackLogout();
     const activeToken = getAuthToken();
     void logoutCurrentDeviceSession(activeToken);
     void unregisterDevicePushNotifications();
@@ -766,6 +772,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void setStoredUser(resolvedUser);
       }
       setIsAuthenticated(true);
+      telemetry.trackLogin('apple');
 
       const pendingShareId = await getStoredPendingShareId();
       if (pendingShareId) {
@@ -784,6 +791,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const msg =
         err instanceof Error ? err.message : 'Apple Sign-In failed. Please try again.';
       console.warn('[NativeAppleAuth] Sign-In failed:', msg, err);
+      recordNonFatalError(err, 'auth.apple_signin');
       Alert.alert('Apple Sign-In Error', msg);
     } finally {
       setAppleLoading(false);

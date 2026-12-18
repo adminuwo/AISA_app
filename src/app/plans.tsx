@@ -32,6 +32,7 @@ import {
   purchaseAppleProduct,
   restoreApplePurchases,
 } from '../services/appleIapService';
+import { recordNonFatalError, telemetry } from '../services/firebaseTelemetry';
 import {
   BillingCycle,
   BillingPlansResponse,
@@ -225,6 +226,10 @@ export default function PlansScreen() {
       if (data) {
         setBillingData(data);
         const nextPlan = data.current?.planId;
+        telemetry.trackViewPlans({
+          currentPlan: String(nextPlan || currentUserPlanRef.current || 'free'),
+          billingCycle,
+        });
         if (nextPlan && nextPlan !== String(currentUserPlanRef.current).toLowerCase()) {
           updateLocalUserRef.current({ plan: nextPlan });
         }
@@ -294,11 +299,28 @@ export default function PlansScreen() {
     const updated = await loadBilling();
     const newUsage = updated?.current;
     if (itemId === 'voice_topup_30' && (newUsage?.bonusVoiceSeconds || 0) > prevBonus) {
+      telemetry.trackPurchaseSuccess({
+        planId: itemId,
+        billingCycle: 'one_time',
+        provider: 'razorpay',
+        valueInr: billingData?.voiceTopup?.totalInr ?? billingData?.voiceTopup?.priceInr ?? 49,
+      });
       Alert.alert(
         'Voice Top-Up Added!',
         '30 extra voice minutes have been credited to your account (never expires).'
       );
     } else if (itemId !== 'voice_topup_30' && newUsage?.planId === itemId) {
+      const matchedPlan = plans.find((p) => p.id === itemId);
+      const val =
+        billingCycle === 'yearly'
+          ? matchedPlan?.yearlyTotalInr ?? matchedPlan?.yearlyPriceInr
+          : matchedPlan?.monthlyTotalInr ?? matchedPlan?.monthlyPriceInr;
+      telemetry.trackPurchaseSuccess({
+        planId: itemId,
+        billingCycle,
+        provider: 'razorpay',
+        valueInr: val,
+      });
       Alert.alert(
         prevPlan === itemId ? 'Plan Extended!' : 'Plan Upgraded!',
         `Welcome to ${newUsage.planName}! Your upgraded limits are active right now.`
@@ -330,8 +352,24 @@ export default function PlansScreen() {
         return;
       }
       const sku = resolveAppleSku(itemId, billingCycle);
+      const matchedPlan = plans.find((p) => p.id === itemId);
+      const valInr =
+        billingCycle === 'yearly' ? matchedPlan?.yearlyPriceInr : matchedPlan?.monthlyPriceInr;
+      telemetry.trackBeginCheckout({
+        planId: itemId,
+        billingCycle,
+        provider: 'apple_iap',
+        valueInr: valInr,
+      });
       try {
         const verified = await purchaseAppleProduct(sku, false);
+        telemetry.trackPurchaseSuccess({
+          transactionId: verified.transactionId,
+          planId: itemId,
+          billingCycle,
+          provider: 'apple_iap',
+          valueInr: valInr,
+        });
         updateLocalUser({ plan: verified.plan });
         await loadBilling();
         Alert.alert(
@@ -341,6 +379,13 @@ export default function PlansScreen() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Apple purchase could not be completed.';
         if (msg !== 'PURCHASE_CANCELLED') {
+          telemetry.trackPurchaseFailure({
+            planId: itemId,
+            billingCycle,
+            provider: 'apple_iap',
+            reason: msg,
+          });
+          recordNonFatalError(err, 'billing.apple_iap');
           Alert.alert('App Store Purchase', msg);
         }
       } finally {
@@ -350,6 +395,11 @@ export default function PlansScreen() {
     }
 
     // 2. Android & Web: Razorpay Checkout (In-App WebView Modal on Android — zero browser bar!)
+    telemetry.trackBeginCheckout({
+      planId: itemId,
+      billingCycle,
+      provider: 'razorpay',
+    });
     try {
       const order = await createRazorpayOrder(itemId, billingCycle);
       if (Platform.OS === 'android' && isInAppWebViewAvailable()) {

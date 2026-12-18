@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { AppTextInput as TextInput } from '../components/AppTextInput';
 import { useLanguage } from '../context/LanguageContext';
+import { telemetry } from '../services/firebaseTelemetry';
 import {
   completeReminder,
   createPersonalTask,
@@ -86,9 +87,11 @@ export default function TasksScreen() {
       if (tab === 'reminders') {
         const created = await createReminder({ title });
         setReminders((prev) => [created, ...prev]);
+        telemetry.trackTaskOrReminderCreated('reminder');
       } else {
         const created = await createPersonalTask({ title });
         setTasks((prev) => [created, ...prev]);
+        telemetry.trackTaskOrReminderCreated('task');
       }
       setNewTitle('');
     } catch (err) {

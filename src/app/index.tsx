@@ -91,6 +91,11 @@ import {
 } from '../services/secureStorage';
 import { getNotifications } from '../services/userWorkspaceApi';
 import { getNeuralVoiceById, getSpeechModule } from '../utils/voiceSettings';
+import {
+  addTelemetryBreadcrumb,
+  recordNonFatalError,
+  telemetry,
+} from '../services/firebaseTelemetry';
 import { LiveVoiceModal } from '../components/LiveVoiceModal';
 
 interface ChatBranchVersion {
@@ -984,6 +989,7 @@ export default function ChatScreen() {
           audio.onended = () => setSpeakingMessageId(null);
           audio.onerror = () => setSpeakingMessageId(null);
           await audio.play();
+          telemetry.trackVoiceTurn({ mode: 'tts', language: language.code });
           return;
         }
 
@@ -994,6 +1000,7 @@ export default function ChatScreen() {
         if (ttsSessionSeqRef.current !== ttsSeq) return;
         ttsPlayer.replace({ uri: dataUri });
         ttsPlayer.play();
+        telemetry.trackVoiceTurn({ mode: 'tts', language: language.code });
         return;
       } catch (serverTtsErr) {
         if (ttsSessionSeqRef.current !== ttsSeq) return;
@@ -1375,6 +1382,14 @@ export default function ChatScreen() {
           text: res.reply,
         },
       ]);
+      telemetry.trackChatSent({
+        hasImage: currentAttachment?.kind === 'image',
+        hasDocument: currentAttachment?.kind === 'document',
+        isGuest: !isAuthenticated,
+        detectedMode:
+          (res as { detectedMode?: string }).detectedMode ||
+          (currentAttachment ? 'FILE_ANALYSIS' : 'NORMAL_CHAT'),
+      });
     } catch (err) {
       if (activeAccountKeyRef.current !== reqAccountKey) return;
       const errText =
@@ -1400,6 +1415,8 @@ export default function ChatScreen() {
         );
         return;
       }
+      addTelemetryBreadcrumb('chat:send_error');
+      recordNonFatalError(err, 'chat.send');
       const isBgNetworkErr =
         /UnknownHostException|Unable to resolve host|Network request failed|fetch failed/i.test(
           errText

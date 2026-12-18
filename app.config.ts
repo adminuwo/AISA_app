@@ -175,6 +175,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     [
       'expo-build-properties',
       {
+        ios: {
+          useFrameworks: 'dynamic',
+        },
         android: {
           minSdkVersion: 24,
           enableMinifyInReleaseBuilds: false,
@@ -182,6 +185,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       },
     ],
+    '@react-native-firebase/app',
+    '@react-native-firebase/crashlytics',
     './plugins/withGradleJvmArgs',
     './plugins/withTabletCompatibility',
     './plugins/withAndroidCrashGuard',

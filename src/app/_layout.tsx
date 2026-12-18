@@ -3,7 +3,7 @@ import { Linking, LogBox, Platform, StyleSheet, Text, View, useWindowDimensions 
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { Drawer } from 'expo-router/drawer';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { AisaLogo } from '../components/AisaLogo';
@@ -17,6 +17,12 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { LanguageProvider, useLanguage } from '../context/LanguageContext';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
 import { startAppleIapTransactionObserver } from '../services/appleIapService';
+import {
+  initializeFirebaseTelemetry,
+  syncTelemetryUser,
+  telemetry,
+  trackScreenView,
+} from '../services/firebaseTelemetry';
 import { setStoredPendingShareId } from '../services/secureStorage';
 import { dismissKeyboardOnOutsideTap } from '../utils/keyboardDismiss';
 
@@ -64,11 +70,25 @@ function parseSharedChatUrl(rawUrl: string | null | undefined): {
 
 function RootNavigator() {
   const { width } = useWindowDimensions();
-  const { isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
+  const pathname = usePathname();
+  const { user, isAuthenticated, isBootstrapping, updateLocalUser } = useAuth();
   const { colors } = useTheme();
   const { t } = useLanguage();
   const [minSplashDone, setMinSplashDone] = useState(false);
   const drawerWidth = Math.min(width * 0.78, 320);
+
+  useEffect(() => {
+    void initializeFirebaseTelemetry();
+  }, []);
+
+  useEffect(() => {
+    trackScreenView(pathname);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (isBootstrapping) return;
+    syncTelemetryUser(isAuthenticated ? user : null);
+  }, [isAuthenticated, isBootstrapping, user]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -88,6 +108,12 @@ function RootNavigator() {
     return startAppleIapTransactionObserver((verified) => {
       if (verified?.plan) {
         updateLocalUser({ plan: verified.plan });
+        telemetry.trackPurchaseSuccess({
+          transactionId: verified.transactionId,
+          planId: verified.plan,
+          billingCycle: verified.usageSummary?.billingCycle || 'monthly',
+          provider: 'apple_iap',
+        });
       }
     });
   }, [isAuthenticated, updateLocalUser]);

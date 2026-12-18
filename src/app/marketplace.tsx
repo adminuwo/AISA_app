@@ -29,6 +29,7 @@ import {
   getMyAgents,
   NormalizedAgent,
 } from '../services/aiMallApi';
+import { telemetry } from '../services/firebaseTelemetry';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
@@ -296,6 +297,10 @@ export default function MarketplaceScreen() {
     if (!requireLoginPrompt('subscribe to marketplace agents')) return;
     try {
       await buyAgent(agent.id || agent._id);
+      telemetry.trackAgentSubscribed({
+        agentId: String(agent.id || agent._id || ''),
+        agentName: agent.agentName,
+      });
       Alert.alert(
         t('subscribedTitle'),
         `${agent.agentName} ${t('subscribedAddedSuffix')}`
@@ -311,6 +316,11 @@ export default function MarketplaceScreen() {
 
   const handlePreview = async (agent: NormalizedAgent) => {
     if (!requireLoginPrompt('view marketplace agent details')) return;
+    telemetry.trackAgentOpened({
+      agentId: String(agent.id || agent._id || ''),
+      agentName: agent.agentName,
+      category: agent.category,
+    });
     setSelectedAgentForInfo(agent);
     try {
       const detail = await getAgentDetails(agent.id || agent._id, isAuthenticated);
