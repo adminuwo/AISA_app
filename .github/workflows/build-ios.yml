@@ -87,7 +87,7 @@ jobs:
           retention-days: 7
 
       - name: Submit to TestFlight (Optional, Production Only)
-        if: github.event.inputs.profile == 'production' && github.event.inputs.submit_to_testflight == true
+        if: inputs.profile == 'production' && (inputs.submit_to_testflight == true || github.event.inputs.submit_to_testflight == 'true')
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
