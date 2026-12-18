@@ -13,6 +13,9 @@ const REMEMBERED_EMAIL_KEY = 'aimall_remembered_email';
 const LOCALE_PREF_KEY = 'aimall_locale_preference';
 const VOICE_PREF_KEY = 'aimall_voice_preference';
 const PENDING_SHARE_ID_KEY = 'aimall_pending_share_id';
+const INSTALL_REFERRER_REPORTED_KEY = 'aisa_install_referrer_reported_v1';
+const CACHED_REFERRAL_SLUG_KEY = 'aisa_cached_referral_slug';
+const DEVICE_INSTALL_UUID_KEY = 'aisa_device_install_uuid';
 
 export interface StoredLocalePreference {
   countryCode: string;
@@ -302,5 +305,37 @@ export async function getOrCreateDeviceFingerprint(): Promise<string> {
   cachedFingerprint = created;
   await setItem(DEVICE_FINGERPRINT_KEY, created);
   return created;
+}
+
+export async function getInstallReferrerReported(): Promise<boolean> {
+  return (await getItem(INSTALL_REFERRER_REPORTED_KEY)) === 'true';
+}
+
+export async function setInstallReferrerReported(): Promise<void> {
+  await setItem(INSTALL_REFERRER_REPORTED_KEY, 'true');
+}
+
+export async function getCachedReferralSlug(): Promise<string | null> {
+  const raw = await getItem(CACHED_REFERRAL_SLUG_KEY);
+  return raw?.trim() || null;
+}
+
+export async function setCachedReferralSlug(slug: string | null): Promise<void> {
+  const cleaned = slug?.trim();
+  if (!cleaned) {
+    await deleteItem(CACHED_REFERRAL_SLUG_KEY);
+    return;
+  }
+  await setItem(CACHED_REFERRAL_SLUG_KEY, cleaned);
+}
+
+export async function getStoredDeviceInstallUuid(): Promise<string | null> {
+  const raw = await getItem(DEVICE_INSTALL_UUID_KEY);
+  return raw?.trim() || null;
+}
+
+export async function setStoredDeviceInstallUuid(uuid: string): Promise<void> {
+  if (!uuid.trim()) return;
+  await setItem(DEVICE_INSTALL_UUID_KEY, uuid.trim());
 }
 

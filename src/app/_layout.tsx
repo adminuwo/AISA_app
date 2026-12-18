@@ -23,6 +23,7 @@ import {
   telemetry,
   trackScreenView,
 } from '../services/firebaseTelemetry';
+import { initInstallReferrerTracking } from '../services/installReferrerService';
 import { setStoredPendingShareId } from '../services/secureStorage';
 import { dismissKeyboardOnOutsideTap } from '../utils/keyboardDismiss';
 
@@ -79,6 +80,10 @@ function RootNavigator() {
 
   useEffect(() => {
     void initializeFirebaseTelemetry();
+    const referrerTimer = setTimeout(() => {
+      void initInstallReferrerTracking().catch(() => {});
+    }, 3000);
+    return () => clearTimeout(referrerTimer);
   }, []);
 
   useEffect(() => {

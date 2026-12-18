@@ -154,7 +154,7 @@ export async function initializeFirebaseTelemetry(): Promise<void> {
     }
   }
 
-  // 2. Analytics baseline user properties
+  // 2. Analytics baseline user properties + app_open
   const analyticsMod = loadAnalytics();
   if (analyticsMod) {
     try {
@@ -162,8 +162,10 @@ export async function initializeFirebaseTelemetry(): Promise<void> {
       await analyticsMod.setAnalyticsCollectionEnabled(analytics, true);
       await analyticsMod.setUserProperties(analytics, {
         app_env: ENV.appEnv,
+        app_version: appVersion,
         platform: Platform.OS,
       });
+      await analyticsMod.logAppOpen(analytics).catch(() => {});
     } catch {
       // non-fatal
     }
@@ -233,6 +235,8 @@ export function syncTelemetryUser(
   const uid = String(user?.id || user?._id || '').trim() || null;
   const plan = String(user?.plan || (uid ? 'free' : 'guest')).toLowerCase();
   const role = String(user?.role || (uid ? 'user' : 'guest')).toLowerCase();
+  const userType = uid ? (plan !== 'free' && plan !== 'guest' ? 'paid' : 'free') : 'guest';
+  const appVersion = String(Constants.expoConfig?.version || '1.0.15');
 
   const crashMod = loadCrashlytics();
   if (crashMod) {
@@ -243,7 +247,9 @@ export function syncTelemetryUser(
         .setAttributes(crashlytics, {
           plan,
           role,
+          user_type: userType,
           app_env: ENV.appEnv,
+          app_version: appVersion,
           platform: Platform.OS,
         })
         .catch(() => {});
@@ -260,7 +266,10 @@ export function syncTelemetryUser(
       void analyticsMod
         .setUserProperties(analytics, {
           plan,
+          subscription_plan: plan,
+          user_type: userType,
           app_env: ENV.appEnv,
+          app_version: appVersion,
           platform: Platform.OS,
         })
         .catch(() => {});

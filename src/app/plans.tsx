@@ -33,6 +33,7 @@ import {
   restoreApplePurchases,
 } from '../services/appleIapService';
 import { recordNonFatalError, telemetry } from '../services/firebaseTelemetry';
+import { usePaidPageVisit } from '../services/unifiedTelemetry';
 import {
   BillingCycle,
   BillingPlansResponse,
@@ -188,6 +189,18 @@ export default function PlansScreen() {
     prevPlan: 'free',
     prevBonus: 0,
   });
+
+  const telemetryUserId = user?.id || user?._id || user?.email;
+  usePaidPageVisit(true, { page_path: '/pricing' }, telemetryUserId);
+  usePaidPageVisit(
+    checkoutModal.visible,
+    {
+      page_path: 'RazorpayCheckoutModal',
+      modal_name: 'RazorpayCheckoutModal',
+      ...(checkoutModal.itemId ? { plan: checkoutModal.itemId } : {}),
+    },
+    telemetryUserId
+  );
 
   const updateLocalUserRef = useRef(updateLocalUser);
   const currentUserPlanRef = useRef(user?.plan || 'free');

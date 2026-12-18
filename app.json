@@ -45,7 +45,8 @@
         "CAMERA",
         "android.permission.CAMERA",
         "POST_NOTIFICATIONS",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "com.google.android.gms.permission.AD_ID"
       ],
       "blockedPermissions": [
         "android.permission.FOREGROUND_SERVICE",
