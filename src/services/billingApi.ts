@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { apiClient } from './apiClient';
 
 export type PlanId = 'free' | 'plus' | 'pro';
@@ -136,6 +137,7 @@ export async function createRazorpayOrder(
   const { data } = await apiClient.post<CreateOrderResponse>('/billing/create-order', {
     planId,
     billingCycle,
+    platform: Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'web',
   });
   return data;
 }
