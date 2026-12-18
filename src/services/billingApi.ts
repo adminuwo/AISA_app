@@ -141,7 +141,8 @@ export async function createRazorpayOrder(
 }
 
 export async function verifyApplePurchase(payload: {
-  receiptData: string;
+  receiptData?: string;
+  jwsRepresentation?: string;
   productId: string;
   transactionId?: string;
   originalTransactionId?: string;
