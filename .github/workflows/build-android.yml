@@ -87,7 +87,7 @@ jobs:
           retention-days: 7
 
       - name: Submit to Google Play Internal Track (Optional, Production Only)
-        if: github.event.inputs.profile == 'production' && github.event.inputs.submit_to_play_store == true
+        if: inputs.profile == 'production' && (inputs.submit_to_play_store == true || github.event.inputs.submit_to_play_store == 'true')
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |

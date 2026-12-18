@@ -120,12 +120,14 @@ export function RazorpayCheckoutModal({
       return true;
     }
 
-    // Allow local dev backend HTTP only for private LAN / localhost testing
+    // Allow local dev backend HTTP only in development builds (__DEV__)
     if (
-      lower.startsWith('http://localhost') ||
-      lower.startsWith('http://127.0.0.1') ||
-      lower.startsWith('http://192.168.') ||
-      lower.startsWith('http://10.')
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__ &&
+      (lower.startsWith('http://localhost') ||
+        lower.startsWith('http://127.0.0.1') ||
+        lower.startsWith('http://192.168.') ||
+        lower.startsWith('http://10.'))
     ) {
       return true;
     }

@@ -104,18 +104,20 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       resolveLanguageCodeFromInput(p.language) ||
       resolveLanguageCodeFromInput(p.general?.language);
 
-    if (remoteCountry) {
-      setCountryCodeState(remoteCountry.code);
-    }
-    if (remoteLang) {
-      setLanguageCodeState(remoteLang);
-    }
     if (remoteCountry || remoteLang) {
       hasExplicitLocalPrefRef.current = true;
+      let cancelled = false;
       void setStoredLocalePreference({
         countryCode: remoteCountry?.code || countryCode,
         languageCode: remoteLang || languageCode,
+      }).then(() => {
+        if (cancelled) return;
+        if (remoteCountry) setCountryCodeState(remoteCountry.code);
+        if (remoteLang) setLanguageCodeState(remoteLang);
       });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [
     hydratedLocal,

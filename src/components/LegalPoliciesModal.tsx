@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   ScrollView,
@@ -33,12 +33,14 @@ export function LegalPoliciesModal({
   const { colors } = useTheme();
   const { t } = useLanguage();
   const [legalTab, setLegalTab] = useState<LegalTab>(initialTab);
-
-  useEffect(() => {
+  const openKey = `${visible}:${initialTab}`;
+  const [prevOpenKey, setPrevOpenKey] = useState(openKey);
+  if (openKey !== prevOpenKey) {
+    setPrevOpenKey(openKey);
     if (visible) {
       setLegalTab(initialTab);
     }
-  }, [visible, initialTab]);
+  }
 
   return (
     <Modal

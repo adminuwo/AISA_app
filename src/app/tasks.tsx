@@ -70,7 +70,13 @@ export default function TasksScreen() {
   );
 
   useEffect(() => {
-    loadData(false);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadData(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadData]);
 
   const handleAdd = async () => {

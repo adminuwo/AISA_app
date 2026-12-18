@@ -11,18 +11,17 @@ export const APPLE_SUBSCRIPTION_SKUS = [
   'aisa_startup_yearly',
 ] as const;
 
-export const APPLE_CONSUMABLE_SKUS = ['aisa_voice_topup'] as const;
+// Voice Top-Up consumable is gated off on iOS for v1.0.15 until App Store Connect metadata is approved
+export const APPLE_CONSUMABLE_SKUS = [] as const;
 
-export const APPLE_ALL_SKUS = [
-  ...APPLE_SUBSCRIPTION_SKUS,
-  ...APPLE_CONSUMABLE_SKUS,
-] as const;
+export const APPLE_ALL_SKUS = [...APPLE_SUBSCRIPTION_SKUS] as const;
 
 export type AppleProductSku = (typeof APPLE_ALL_SKUS)[number];
 
 type RnIapModule = typeof import('react-native-iap');
 
 let iapConnected = false;
+let activePurchaseInFlight = false;
 
 function loadRnIap(): RnIapModule | null {
   if (Platform.OS !== 'ios') return null;
@@ -61,24 +60,19 @@ async function ensureAppleIapConnected(): Promise<RnIapModule> {
 }
 
 /**
- * Fetches App Store localized prices for all AISA™ SKUs on iOS.
- * Returns a map of { sku: localizedPriceString } (e.g. { aisa_plus_monthly: "₹119" }).
+ * Fetches App Store localized prices for all approved AISA™ subscription SKUs on iOS.
+ * Returns a map of { sku: localizedPriceString } (e.g. { aisa_creator: "₹99" or "$1.99" }).
  */
 export async function fetchAppleLocalizedPrices(): Promise<Record<string, string>> {
   if (Platform.OS !== 'ios') return {};
   try {
     const iap = await ensureAppleIapConnected();
-    const [subs, inApps] = await Promise.all([
-      iap
-        .fetchProducts({ skus: [...APPLE_SUBSCRIPTION_SKUS], type: 'subs' })
-        .catch(() => []),
-      iap
-        .fetchProducts({ skus: [...APPLE_CONSUMABLE_SKUS], type: 'in-app' })
-        .catch(() => []),
-    ]);
+    const subs = await iap
+      .fetchProducts({ skus: [...APPLE_SUBSCRIPTION_SKUS], type: 'subs' })
+      .catch(() => []);
 
     const priceMap: Record<string, string> = {};
-    const combined = [...(Array.isArray(subs) ? subs : []), ...(Array.isArray(inApps) ? inApps : [])];
+    const combined = Array.isArray(subs) ? subs : [];
     for (const item of combined) {
       const rec = item as { id?: string; productId?: string; displayPrice?: string; localizedPrice?: string };
       const sku = rec?.id || rec?.productId;
@@ -92,6 +86,115 @@ export async function fetchAppleLocalizedPrices(): Promise<Record<string, string
     return {};
   }
 }
+
+type ApplePurchaseRecord = {
+  productId?: string;
+  id?: string;
+  transactionId?: string;
+  originalTransactionIdentifierIOS?: string;
+  purchaseToken?: string | null;
+  transactionReceipt?: string;
+};
+
+/**
+ * Extracts StoreKit 2 JWS (`purchaseToken` / `getTransactionJwsIOS`) and/or legacy base64 receipt
+ * for a given iOS purchase, covering react-native-iap v17 (OpenIAP / StoreKit 2) and TestFlight Sandbox.
+ */
+async function extractAppleProof(
+  iap: RnIapModule,
+  purchase: ApplePurchaseRecord,
+  productId: string
+): Promise<{ jwsRepresentation: string; receiptData: string }> {
+  const token = String(purchase?.purchaseToken || '').trim();
+  const isTokenJws = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
+  let jwsRepresentation = isTokenJws ? token : '';
+
+  if (!jwsRepresentation && typeof iap.getTransactionJwsIOS === 'function') {
+    jwsRepresentation = String((await iap.getTransactionJwsIOS(productId).catch(() => '')) || '').trim();
+  }
+
+  let receiptData = String(purchase?.transactionReceipt || (!isTokenJws ? token : '') || '').trim();
+  if (!receiptData && typeof iap.getReceiptDataIOS === 'function') {
+    receiptData = String((await iap.getReceiptDataIOS().catch(() => '')) || '').trim();
+  }
+
+  if (!jwsRepresentation && !receiptData && typeof iap.verifyPurchase === 'function') {
+    try {
+      const nativeVerify = (await iap.verifyPurchase({ apple: { sku: productId } })) as {
+        receiptData?: string;
+        jwsRepresentation?: string;
+      } | null;
+      if (nativeVerify?.jwsRepresentation) jwsRepresentation = String(nativeVerify.jwsRepresentation).trim();
+      if (nativeVerify?.receiptData) receiptData = String(nativeVerify.receiptData).trim();
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (!jwsRepresentation && !receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
+    receiptData = String((await iap.requestReceiptRefreshIOS().catch(() => '')) || '').trim();
+  }
+
+  return { jwsRepresentation, receiptData };
+}
+
+/**
+ * Starts a global StoreKit transaction listener on app launch so interrupted purchases,
+ * Ask-to-Buy approvals, and background renewals are automatically verified and finished.
+ */
+export function startAppleIapTransactionObserver(
+  onVerified?: (res: VerifyApplePurchaseResponse) => void
+): () => void {
+  if (Platform.OS !== 'ios') return () => {};
+  let disposed = false;
+  let updateSub: { remove: () => void } | null = null;
+
+  void (async () => {
+    try {
+      const iap = await ensureAppleIapConnected();
+      if (disposed) return;
+
+      updateSub = iap.purchaseUpdatedListener((purchase) => {
+        if (activePurchaseInFlight) return;
+        const pRec = purchase as unknown as ApplePurchaseRecord;
+        const productId = pRec.productId || pRec.id || '';
+        if (!APPLE_ALL_SKUS.includes(productId as AppleProductSku)) return;
+
+        void (async () => {
+          try {
+            const { jwsRepresentation, receiptData } = await extractAppleProof(iap, pRec, productId);
+            if (!jwsRepresentation && !receiptData) return;
+
+            const verified = await verifyApplePurchase({
+              jwsRepresentation: jwsRepresentation || undefined,
+              receiptData: receiptData || undefined,
+              productId,
+              transactionId: pRec.transactionId || undefined,
+              originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
+            });
+            await iap.finishTransaction({ purchase, isConsumable: false }).catch(() => {});
+            onVerified?.(verified);
+          } catch {
+            // Leave unfinished so StoreKit retries on next launch or Restore Purchases
+          }
+        })();
+      });
+    } catch {
+      // StoreKit unavailable in simulator/Expo Go
+    }
+  })();
+
+  return () => {
+    disposed = true;
+    try {
+      updateSub?.remove();
+    } catch {
+      // ignore
+    }
+  };
+}
+
+const PURCHASE_TIMEOUT_MS = 90_000;
 
 /**
  * Executes a native Apple StoreKit purchase, verifies receipt server-side via
@@ -108,12 +211,20 @@ export async function purchaseAppleProduct(
     .fetchProducts({ skus: [sku], type: isConsumable ? 'in-app' : 'subs' })
     .catch(() => []);
 
+  activePurchaseInFlight = true;
+
   return new Promise<VerifyApplePurchaseResponse>((resolve, reject) => {
     let settled = false;
     let updateSub: { remove: () => void } | null = null;
     let errorSub: { remove: () => void } | null = null;
 
+    const timeoutTimer = setTimeout(() => {
+      fail(new Error('App Store request timed out. Please tap Restore App Store Purchases if charged.'));
+    }, PURCHASE_TIMEOUT_MS);
+
     const cleanup = () => {
+      activePurchaseInFlight = false;
+      clearTimeout(timeoutTimer);
       try {
         updateSub?.remove();
       } catch {
@@ -140,56 +251,52 @@ export async function purchaseAppleProduct(
       resolve(res);
     };
 
-    updateSub = iap.purchaseUpdatedListener((purchase) => {
-      const pRec = purchase as unknown as {
-        productId?: string;
-        id?: string;
-        transactionId?: string;
-        originalTransactionIdentifierIOS?: string;
-        transactionReceipt?: string;
-        purchaseToken?: string;
-      };
-      const boughtSku = pRec.productId || pRec.id || sku;
-      if (boughtSku !== sku) return;
+    // Disable StoreKit transaction deduplication inside an explicit user purchase attempt
+    // so retries or re-subscriptions on an already-delivered transactionId never silently time out.
+    updateSub = iap.purchaseUpdatedListener(
+      (purchase) => {
+        const pRec = purchase as unknown as ApplePurchaseRecord;
+        const boughtSku = pRec.productId || pRec.id || sku;
+        if (!APPLE_ALL_SKUS.includes(boughtSku as AppleProductSku)) return;
 
-      void (async () => {
-        try {
-          let receiptData =
-            pRec.transactionReceipt ||
-            (typeof iap.getReceiptDataIOS === 'function'
-              ? await iap.getReceiptDataIOS().catch(() => '')
-              : '');
-          if (!receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
-            receiptData = await iap.requestReceiptRefreshIOS().catch(() => '');
-          }
-          if (!receiptData) {
-            throw new Error(
-              'Could not read Apple App Store receipt. Please tap Restore Purchases.'
+        void (async () => {
+          try {
+            const { jwsRepresentation, receiptData } = await extractAppleProof(
+              iap,
+              pRec,
+              boughtSku
+            );
+            if (!jwsRepresentation && !receiptData) {
+              throw new Error(
+                'Could not read Apple App Store receipt. Please tap Restore Purchases.'
+              );
+            }
+
+            const verified = await verifyApplePurchase({
+              jwsRepresentation: jwsRepresentation || undefined,
+              receiptData: receiptData || undefined,
+              productId: boughtSku,
+              transactionId: pRec.transactionId || undefined,
+              originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
+            });
+
+            // Finalize StoreKit transaction ONLY after our server confirmed and activated it
+            await iap
+              .finishTransaction({ purchase, isConsumable })
+              .catch(() => {});
+
+            succeed(verified);
+          } catch (verifyErr) {
+            fail(
+              verifyErr instanceof Error
+                ? verifyErr
+                : new Error('Apple purchase verification failed.')
             );
           }
-
-          const verified = await verifyApplePurchase({
-            receiptData,
-            productId: boughtSku,
-            transactionId: pRec.transactionId || undefined,
-            originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
-          });
-
-          // Finalize StoreKit transaction ONLY after our server confirmed and activated it
-          await iap
-            .finishTransaction({ purchase, isConsumable })
-            .catch(() => {});
-
-          succeed(verified);
-        } catch (verifyErr) {
-          fail(
-            verifyErr instanceof Error
-              ? verifyErr
-              : new Error('Apple purchase verification failed.')
-          );
-        }
-      })();
-    });
+        })();
+      },
+      { dedupeTransactionIOS: false }
+    );
 
     errorSub = iap.purchaseErrorListener((error) => {
       const eRec = error as unknown as { code?: string; message?: string };
@@ -224,34 +331,22 @@ export async function restoreApplePurchases(): Promise<{
   latest?: VerifyApplePurchaseResponse;
 }> {
   const iap = await ensureAppleIapConnected();
-  const purchases = (await iap.getAvailablePurchases()) || [];
-  let receiptData =
-    typeof iap.getReceiptDataIOS === 'function'
-      ? await iap.getReceiptDataIOS().catch(() => '')
-      : '';
-  if (!receiptData && typeof iap.requestReceiptRefreshIOS === 'function') {
-    receiptData = await iap.requestReceiptRefreshIOS().catch(() => '');
-  }
+  const purchases = (await iap.getAvailablePurchases({ onlyIncludeActiveItemsIOS: true })) || [];
 
   let restoredCount = 0;
   let latest: VerifyApplePurchaseResponse | undefined;
 
   for (const purchase of purchases) {
-    const pRec = purchase as unknown as {
-      productId?: string;
-      id?: string;
-      transactionId?: string;
-      originalTransactionIdentifierIOS?: string;
-      transactionReceipt?: string;
-    };
+    const pRec = purchase as unknown as ApplePurchaseRecord;
     const productId = pRec.productId || pRec.id || '';
     if (!APPLE_ALL_SKUS.includes(productId as AppleProductSku)) continue;
-    const txReceipt = pRec.transactionReceipt || receiptData;
-    if (!txReceipt) continue;
+    const { jwsRepresentation, receiptData } = await extractAppleProof(iap, pRec, productId);
+    if (!jwsRepresentation && !receiptData) continue;
 
     try {
       const verified = await verifyApplePurchase({
-        receiptData: txReceipt,
+        jwsRepresentation: jwsRepresentation || undefined,
+        receiptData: receiptData || undefined,
         productId,
         transactionId: pRec.transactionId || undefined,
         originalTransactionId: pRec.originalTransactionIdentifierIOS || undefined,
@@ -259,7 +354,7 @@ export async function restoreApplePurchases(): Promise<{
       await iap
         .finishTransaction({
           purchase,
-          isConsumable: productId === 'aisa_voice_topup',
+          isConsumable: false,
         })
         .catch(() => {});
       restoredCount += 1;

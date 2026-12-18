@@ -175,10 +175,16 @@ export default function ProfileScreen() {
   };
 
   useEffect(() => {
-    if (previewPlayerStatus.didJustFinish) {
+    if (!previewPlayerStatus.didJustFinish) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
       setPreviewingVoiceId(null);
       setIsTestingVoice(false);
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [previewPlayerStatus.didJustFinish]);
 
   const handleSelectNeuralVoice = async (voiceId: string) => {
@@ -285,12 +291,15 @@ export default function ProfileScreen() {
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
-  useEffect(() => {
+  const profileSyncKey = `${user?.name || ''}|${user?.email || ''}|${user?.avatar || ''}`;
+  const [prevProfileSyncKey, setPrevProfileSyncKey] = useState(profileSyncKey);
+  if (profileSyncKey !== prevProfileSyncKey) {
+    setPrevProfileSyncKey(profileSyncKey);
     setName(user?.name || 'Guest');
     setDisplayNameInput(user?.name || '');
     setEmail(user?.email || 'Not signed in');
     setAvatarUrl(resolveUserAvatarUrl(user?.avatar) ?? undefined);
-  }, [user?.name, user?.email, user?.avatar]);
+  }
 
   const loadActiveSessions = async () => {
     if (!isAuthenticated) {
@@ -324,11 +333,18 @@ export default function ProfileScreen() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     if (!isAuthenticated) {
-      setActiveSessions([]);
-      return;
+      void Promise.resolve().then(() => {
+        if (!cancelled) setActiveSessions([]);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-    void loadActiveSessions();
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadActiveSessions();
+    });
     (async () => {
       try {
         const profile = await getUserProfile();

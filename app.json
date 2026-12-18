@@ -11,7 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.uwo.aisa",
-      "buildNumber": "62",
+      "buildNumber": "64",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "NSCameraUsageDescription": "AISA needs access to your camera to take profile photos and capture images of documents or receipts for AI analysis in your chats.",

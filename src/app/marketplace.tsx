@@ -75,11 +75,8 @@ function AgentAvatar({
   name: string;
   size?: number;
 }) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [uri]);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = Boolean(uri && failedUri === uri);
 
   const localLogo = getFlagshipAgentLocalLogo(name, uri);
   const isDefaultAisaSvg = Boolean(uri && uri.toLowerCase().includes('aisalogo.svg'));
@@ -123,7 +120,7 @@ function AgentAvatar({
           uri={uri}
           width={42}
           height={42}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUri(uri)}
         />
       </View>
     );
@@ -135,7 +132,7 @@ function AgentAvatar({
         source={{ uri }}
         style={styles.logoImage}
         resizeMode="contain"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUri(uri)}
       />
     </View>
   );
@@ -222,7 +219,13 @@ export default function MarketplaceScreen() {
   );
 
   useEffect(() => {
-    fetchAgents(false, tabMode);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void fetchAgents(false, tabMode);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchAgents, tabMode]);
 
   const filteredAgents = useMemo(() => {

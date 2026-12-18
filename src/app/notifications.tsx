@@ -203,7 +203,13 @@ export default function NotificationsScreen() {
   );
 
   useEffect(() => {
-    loadNotifications(false);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadNotifications(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadNotifications]);
 
   const filteredItems = useMemo(() => {
